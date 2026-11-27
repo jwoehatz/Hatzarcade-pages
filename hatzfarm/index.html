@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hatzfarm — Hatz AI</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:#0C0B10;color:#ecebf3}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none}
+#garden{position:relative;width:100%;height:100%;touch-action:manipulation}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}#ui{pointer-events:auto}
+.hud{position:absolute;left:18px;top:16px;pointer-events:none}.title{font-size:10px;letter-spacing:.2em;color:#9a97ab;margin-bottom:7px}.tokens{font-size:18px;color:#d9a23a;font-weight:800}.hint{font-size:10px;color:#9a97ab;margin-top:8px;max-width:85vw;line-height:1.6}.tag{position:absolute;right:12px;bottom:10px;font-size:10px;color:#777186;letter-spacing:.1em;pointer-events:none}.tag span{color:#d9a23a}
+#status{position:absolute;left:18px;bottom:12px;font-size:10px;color:#9a97ab;pointer-events:none}
+#ticker{position:absolute;left:18px;bottom:30px;z-index:35;display:flex;flex-direction:column;gap:3px;pointer-events:none;font-size:10px;max-width:60vw}#ticker div{background:#16141b;color:#ecebf3;padding:2px 6px;border-radius:3px;transition:opacity .6s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ticker div.out{opacity:0}
+@media(max-height:360px){.hud{top:8px;left:12px}.title{display:none}.hint{font-size:8px;margin-top:3px}.tokens{font-size:14px}.tag,#status{font-size:8px;bottom:6px}}
+.tuning{position:absolute;right:12px;top:12px;background:#16141bf5;border-left:2px solid #6a60ff;padding:10px 12px;font-size:10px;color:#9a97ab;line-height:1.9;pointer-events:auto;max-width:280px}.tuning b{color:#ecebf3;font-weight:400}.tuning .tTitle{color:#6a60ff;letter-spacing:.2em;margin-bottom:4px}.tuning input{width:110px;vertical-align:middle;accent-color:#d9a23a}
+.honorBox{position:absolute;left:18px;bottom:30px;background:#16141bf5;border-left:2px solid #d9a23a;padding:6px 10px;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;color:#9a97ab;line-height:1.7;pointer-events:none;max-width:240px}.honorBox[hidden]{display:none}.honorBox .hTitle{color:#d9a23a;letter-spacing:.15em;margin-bottom:2px}.honorBox .hRow{color:#ecebf3}.honorBox .hLock{color:#777186;font-style:italic}
+@media(max-height:360px){.honorBox{left:12px;bottom:22px;font-size:8px;padding:4px 7px;max-width:200px}}
+</style></head><body>
+<main id="garden" aria-label="Hatzfarm: click a Space to explore it, tend and harvest inside">
+<canvas id="soil" aria-hidden="true"></canvas><canvas id="plants" aria-hidden="true"></canvas><canvas id="fx" aria-hidden="true"></canvas><canvas id="ui" aria-label="Interactive garden spaces"></canvas>
+<div class="hud"><div class="title">HATZFARM</div><div class="tokens" id="tokens" aria-live="polite">0 TOKENS</div><div class="hint">click a Space to explore it · tend and harvest inside · hover with the glass for details</div><button type="button" id="mapBtn" class="hudBtn">MAP</button></div>
+<div id="tuning" class="tuning" hidden></div><div id="ticker" role="log" aria-live="polite"></div><div id="status" role="status">three little spaces for things to grow</div><div class="tag">POWERED BY HATZ<span>.</span>AI</div>
+<div id="honorBox" class="honorBox" hidden></div>
+<div id="shareOverlay" hidden></div>
+</main>
+<script src="core.js"></script>
+<script src="render.js"></script>
+<script src="world.js"></script>
+<script src="story.js"></script>
+<script>
+(()=>{
+'use strict';
+// ---------- constants ----------
+// S4 integration (PLAN §2b / §10 "Succession milestones"): the game is three
+// fixed Spaces (ids 0/1/2 = The Flower Garden / The Glasshouse / The Food
+// Forest), each a whole ecosystem driven by succession.js and drawn by
+// space-render.js. No grid, no slots, no expansion.
+const SAVE_KEY='spacesgarden.save', TELEMETRY_KEY='spacesgarden.telemetry', CYCLE_MS=240000, TAU=Math.PI*2;
+// BS-1 boot router: no v3 save and no skip flag → the Lite funnel card; the game does not initialize until a card button acts.
+// Any error falls through to the main game. Presentation only; the one derived flag is 'hatzfarm.skippedFunnel'.
+if(routeFunnel())return;
+function routeFunnel(){
+  try{
+    const s=window.localStorage;
+    if(!s||s.getItem(SAVE_KEY)!==null||s.getItem('hatzfarm.skippedFunnel')==='1'||/[?&]funnel=skip\b/.test(location.search))return false;
+    const d=document,style=d.createElement('style');
+    style.textContent='#funnel{position:fixed;inset:0;z-index:50;background:#0c0b10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-family:Georgia,serif}'
+      +'#funnel .fEye{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.2em;color:#9a97ab}'
+      +'#funnel .fTitle{font:400 25px Georgia,serif;color:#f0e6d7;margin:0}'
+      +'#funnel .fRule{width:48px;height:2px;background:#d9a23a}'
+      +'#funnel .fLine{font:400 16px/1.6 Georgia,serif;color:#ecebf3;max-width:min(620px,88vw);margin:0}'
+      +'#funnel .fBtns{display:flex;flex-direction:column;gap:10px;margin-top:8px;width:min(340px,86vw)}'
+      +'#funnel button{font:11px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;padding:10px 14px;border-radius:3px;cursor:pointer;border:1px solid #d9a23a}'
+      +'#funnel .fGold{background:#d9a23a;color:#0c0b10}'
+      +'#funnel .fGhost{background:none;color:#9a97ab;border-color:#302638}'
+      +'#funnel .fGhost:hover{color:#ecebf3;border-color:#d9a23a}';
+    d.head.appendChild(style);
+    const wrap=d.createElement('div');wrap.id='funnel';wrap.setAttribute('role','dialog');wrap.setAttribute('aria-label','Hatzfarm: start');
+    const eye=d.createElement('div');eye.className='fEye';eye.textContent='HATZFARM';
+    const title=d.createElement('h1');title.className='fTitle';title.textContent='HATZFARM';
+    const rule=d.createElement('div');rule.className='fRule';
+    const l1=d.createElement('p');l1.className='fLine';l1.textContent='no garden found on this device.';
+    const l2=d.createElement('p');l2.className='fLine';l2.textContent='start at the beginning — a small lot, four seeds, a healing ground.';
+    const l3=d.createElement('p');l3.className='fLine';l3.textContent='or skip to the full garden — three Spaces, everything unlocked from the start.';
+    const btns=d.createElement('div');btns.className='fBtns';
+    const start=d.createElement('button');start.type='button';start.className='fGold';start.textContent='START AT THE BEGINNING';
+    start.addEventListener('click',()=>{location.href='../../hatzfarm-lite/dist/hatzfarm-lite.html'});
+    const skip=d.createElement('button');skip.type='button';skip.className='fGhost';skip.textContent='SKIP TO THE FULL GARDEN';
+    skip.addEventListener('click',()=>{
+      let ok=true;try{s.setItem('hatzfarm.skippedFunnel','1')}catch(error){ok=false}
+      if(ok)location.reload();else location.href=location.pathname+'?funnel=skip';
+    });
+    btns.append(start,skip);wrap.append(eye,title,rule,l1,l2,l3,btns);
+    d.body.appendChild(wrap);start.focus();
+    return true;
+  }catch(error){return false}
+}
+const R_MIN=.5, R_MAX=.85, R_BASE=.6, R_STEP=.02, BAND=.7, POOL_BONUS=1.5, FULL_RATE_HOURS=4;
+const SAVE_VERSION=3, ECO_MS=2000, FAUNA_MS=25000, FAUNA_CAP=6;
+const PEST_MS=45000, PEST_CAP=14, VISITOR_MS=90000, VISITOR_CAP=3, SCORE_MS=15000, STALE_DAYS=2;
+const SPACE_COUNT=3, GUILD_RESIST=.3; // guildPlanting (ops): pests drain 30% less — passed as pestResist to Pests.growthPenalty
+// Bloom economy [DECISION, S4]: tending is free. A bloom opens automatically
+// (one per ECO tick, cheapest first) once its host layer exists and the player
+// can pay BLOOM_COST(key) = 2 × its base harvest value (Succession.BLOOMS[key].
+// tokens — the same per-ability pacing that FLOWER_PACING encoded in v2.1,
+// now owned by the module). The first bloom in each Space is free so a fresh
+// garden never deadlocks on zero tokens. Harvests pay Succession's value
+// (×(1+0.1·level)); in the Flower Garden they stock the stand instead and a
+// visitor's purchase pays 1.5× at the stand (the sale is when tokens arrive).
+const BLOOM_COST=key=>Succession.BLOOMS[key].tokens*2;
+const BLOOM_COLORS={PROMPT:'#4fb3e8',GROUNDING:'#5a7a4e',RETRIEVAL:'#6a60ff',TOOLCALL:'#d9a23a',CHAIN:'#8a85d8',TEMPERATURE:'#e06a3a',GREP:'#4fb3e8',ROUTING:'#d65ad6',SUBAGENT:'#3f9b5c',REFUTE:'#e0875a'};
+// succession.js stores a bloom's host as the layers.* key; space-render.js
+// addresses blooms by the short layer name. This is the adapter.
+const RENDER_LAYER={lichenCrust:'rock',mossReach:'moss',treeHeight:'tree',vineStrands:'vines',bromeliadCups:'bromeliads'};
+// Pest targets are layers; a pest sits on the layer anchor of its Space.
+const PEST_LAYERS=[['rock',1],['moss',3],['ferns',4],['tree',5],['canopy',5],['vines',6],['bromeliads',7]];
+const ARTIFACTS={ANSWER:{name:'Nectar',icon:'💬'},POLICY:{name:'Seed Law',icon:'📜'},DOC:{name:'Pressed Leaf',icon:'📄'},AUTOMATION:{name:'Compost Loop',icon:'⚙️'}};
+const LINEAGE_NAMES=Flora.LINEAGES;
+const layers=Object.fromEntries(['soil','plants','fx','ui'].map(id=>{const canvas=document.getElementById(id);return [id,{canvas,ctx:canvas.getContext('2d')}]}));
+const tokenLabel=document.getElementById('tokens'), status=document.getElementById('status'), tuningPanel=document.getElementById('tuning'), honorBoxEl=document.getElementById('honorBox');
+const soilTile=document.createElement('canvas');soilTile.width=soilTile.height=512;
+const TUNING=new URLSearchParams(location.search).has('tuning');
+
+// ---------- state ----------
+// Save v3 = { version:3, spaces:[Succession space ×3], tokens, createdAt,
+// savedAt, deerPaths:[{a,b,w}], fauna:[{species,x,y,seed}],
+// pests:[{type,space,layer,seed}], migration:report|null }
+function newState(now=Date.now()){
+  return {version:SAVE_VERSION,spaces:[0,1,2].map(id=>Succession.newSpace(id,{lineage:LINEAGE_NAMES[id%LINEAGE_NAMES.length],now})),tokens:0,createdAt:now,savedAt:now,deerPaths:[],fauna:[],pests:[],migration:null};
+}
+let S=newState(), W=0,H=0,DPR=1,layout=[],hover=null,uiDirty=true,focusSpace=-1;
+let anchor=Date.now(), away=document.hidden, lastFrame=0, animationTime=0, particles=[], flares=[], fxRings=[], toasts=[], lastHoverText='';
+let attentionPool=0, poolSpent=0, sessionStart=Date.now(), sessionActions=0;
+let fauna=[], ecoAccum=0, ecoLast=Date.now(), faunaAccum=0, gardenVisitorDraw=0;
+let pests=[], pestAccum=0, autotoolLastClear=-1e9;
+let visitors=[], visitorAccum=0, scoreBreakdown=null, scoreAccum=0, lastMomentId=null, gardenCardShown=null;
+let tendPulses=[], harvestT=new Map(), freeBloomUsed=[false,false,false], hoverCardAt=0;
+
+// ---------- derived helpers ----------
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const mix=(a,b,t)=>a+(b-a)*t;
+const spaceOf=id=>S.spaces[clamp(id|0,0,2)];
+const geomOf=id=>layout[clamp(id|0,0,2)];
+// BS-4 staged reveal (take-back #2): a system is revealed when ANY space's
+// stage has reached its reveal stage. The gate is DERIVED from existing state
+// (never stored), so existing saves (stages 8/9/8 typical) see everything
+// immediately — zero regression. Gating is PRESENTATION ONLY: a hidden
+// system's state stays intact and returns when revealed. No-fail: garbage
+// stage values (undefined, negative, huge) reveal everything (fail open).
+//   stage >= 1: synergies (aura + synergy names in the HUD)
+//   stage >= 2: visitors (fauna spawn + visitor UI)
+//   stage >= 3: lineage (lineage seeds + lineage UI)
+//   stage >= 4: seasons (ambient seasonal rendering)
+//   stage >= 5: the Gardner (walker + memos)
+const REVEAL={synergies:1,visitors:2,lineage:3,seasons:4,gardner:5};
+function maxStage(){let m=0;for(const sp of S.spaces){const s=Succession.stageOf(sp);if(s>m)m=s}return m}
+function revealed(name){const t=REVEAL[name];if(!Number.isFinite(t))return true;const m=maxStage();if(!Number.isFinite(m)||m<0)return true;return m>=t}
+function wrapText(c,text,maxW){
+  const words=String(text).split(' '),lines=[];let cur='';
+  for(const w of words){const t=cur?cur+' '+w:w;if(c.measureText(t).width>maxW&&cur){lines.push(cur);cur=w}else cur=t}
+  if(cur)lines.push(cur);return lines;
+}
+// Render view of a Space: blooms re-addressed by the short layer name, with a
+// stable per-Space seed, live harvest flare timing and ROUTING needle angle.
+function renderView(sp,now=Date.now()){
+  const blooms=(sp.blooms||[]).map(b=>{
+    const ht=harvestT.get(`${sp.id}:${b.key}`);
+    return {key:b.key,layer:RENDER_LAYER[b.layer]||'moss',growth:b.growth,mature:b.mature,seed:sp.id*100+Succession.BLOOM_KEYS.indexOf(b.key)*7,level:b.level,harvestT:ht?(now-ht)/1000:0};
+  });
+  return {...sp,blooms};
+}
+function matureBlooms(sp){return (sp.blooms||[]).filter(b=>b.mature)}
+function bloomCount(sp,key){const b=(sp.blooms||[]).find(x=>x.key===key);return b&&b.mature?1+(b.level||0):0}
+function activeSynergies(id){return scoreBreakdown?.perSpace?.[id]?.activeSynergies||[]}
+function hasSynergy(id,syn){return activeSynergies(id).some(s=>s.id===syn)}
+function addTokens(n,x,y){
+  if(!n)return;S.tokens+=n;tokenLabel.textContent=`${S.tokens} TOKENS`;
+  if(x!==undefined)toasts.push({x,y,age:0,text:`+${n}`,color:'#d9a23a'});
+}
+// ---------- adaptive idle controller ----------
+let idleRate=R_BASE, archetype='new';
+function loadTelemetry(){
+  let t=null;
+  try{t=JSON.parse(localStorage.getItem(TELEMETRY_KEY))}catch(error){}
+  if(!t||!Array.isArray(t.sessions))t={sessions:[],R:R_BASE};
+  if(Number.isFinite(t.R))idleRate=clamp(t.R,R_MIN,R_MAX);
+  const gaps=t.sessions.filter(s=>s.gapMs>0).map(s=>s.gapMs);
+  const last=gaps.length?Math.min(...gaps.slice(-3)):Infinity;
+  archetype=gaps.length===0?'new':last<86400000?'frequent':last<=3*86400000?'regular':'sparse';
+  if(archetype==='sparse')idleRate=clamp(Math.max(idleRate,.7),R_MIN,R_MAX);
+}
+function recordSession(){
+  const now=Date.now(),activeMs=now-sessionStart;
+  if(activeMs<30000&&sessionActions===0)return;
+  let t=null;
+  try{t=JSON.parse(localStorage.getItem(TELEMETRY_KEY))}catch(error){}
+  if(!t||!Array.isArray(t.sessions))t={sessions:[]};
+  const prev=t.sessions[t.sessions.length-1];
+  t.sessions.push({at:now,gapMs:prev?Math.max(0,prev.at-sessionStart):0,activeMs,actions:sessionActions});
+  t.sessions=t.sessions.filter(s=>now-s.at<14*86400000).slice(-40);
+  const recent=t.sessions.slice(-5),awayAvg=avg(recent.map(s=>s.gapMs)),activeAvg=avg(recent.map(s=>s.activeMs));
+  if(awayAvg>0&&activeAvg>0){
+    const ratio=catchUpFraction(awayAvg)*idleRate*activeAvg/Math.max(1,awayAvg);
+    idleRate=clamp(idleRate+(ratio<BAND?R_STEP:-R_STEP),R_MIN,R_MAX);
+  }
+  t.R=idleRate;
+  try{localStorage.setItem(TELEMETRY_KEY,JSON.stringify(t))}catch(error){}
+}
+function avg(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:0}
+/** Full R for the first 4h of absence, then sqrt-diminishing returns. */
+function catchUpFraction(awayMs){
+  const full=FULL_RATE_HOURS*3600000;
+  return awayMs<=full?1:Math.sqrt(full/awayMs);
+}
+function awayGrowthMs(awayMs){return awayMs*catchUpFraction(awayMs)*idleRate}
+function accruePool(awayMs){attentionPool+=awayMs/3600000*.15*idleRate}
+function poolDrain(now){
+  // Attention pool: +50% growth during active play until empty.
+  if(attentionPool<=0||away)return 0;
+  const drain=Math.min(attentionPool,(now-anchor)/1000*.15);
+  attentionPool-=drain;poolSpent+=drain;anchor=now;
+  return drain*1000*(POOL_BONUS-1);
+}
+// Apply a stretch of idle time to every Space (growth + blooms + butterflies).
+// `effMs` is already scaled by the idle rate (rate 1 here); the live ECO tick
+// applies the pest slow-down before calling this.
+function idleAll(effMs,now){
+  if(effMs<=0)return;
+  for(const sp of S.spaces){
+    const r=Succession.idle(sp,effMs,1);
+    for(const ev of r.events)if(ev.type==='stageUp')onStageUp(sp,ev);
+    Succession.growBlooms(sp,effMs);
+    Succession.butterflyCycle(sp,Math.min(effMs,ECO_MS*5),{promptBlooms:bloomCount(sp,'PROMPT'),retrievalBlooms:bloomCount(sp,'RETRIEVAL')});
+  }
+}
+function onStageUp(sp,ev){
+  tick(`${sp.name} · ${ev.name.toLowerCase()} · stage up`);notice(`${sp.name} · ${ev.name.toLowerCase()} · ${ev.reading}`);
+  const g=geomOf(sp.id);if(g)fxRings.push({x:g.x,y:g.y,age:0,duration:1.4,color:'#a8e4c9',big:true});
+  SpaceRender.warm(renderView(sp));
+}
+function duskAt(now=Date.now()){
+  const phase=((now-S.createdAt)%CYCLE_MS+CYCLE_MS)%CYCLE_MS/CYCLE_MS;
+  // Day → violet evening → dark night → dawn → day.
+  if(phase<.3)return {phase,alpha:0,night:0,color:'#1a1030'};
+  if(phase<.5)return {phase,alpha:.12*(phase-.3)/.2,night:0,color:'#1a1030'};
+  if(phase<.7){const t=(phase-.5)/.2;return {phase,alpha:mix(.12,.18,t),night:t,color:`rgb(${Math.round(mix(26,3,t))},${Math.round(mix(16,2,t))},${Math.round(mix(48,8,t))})`}}
+  if(phase<.85)return {phase,alpha:.18,night:1,color:'#030208'};
+  const t=(phase-.85)/.15;return {phase,alpha:.18*(1-t),night:1-t,color:'#030208'};
+}
+function hitSpace(x,y){
+  let best=null,bd=Infinity;
+  for(const g of layout){const d=Math.hypot(x-g.x,y-g.y);if(d<g.r*1.08&&d<bd){best=g;bd=d}}
+  return best;
+}
+function hitBloom(g,x,y){
+  const sp=spaceOf(g.id),v=renderView(sp);
+  for(const b of v.blooms){
+    const a=SpaceRender.bloomAnchor(v,b,g);
+    if(Math.hypot(x-a.x,y-(a.y-a.radius*.5))<Math.max(10,a.radius))return sp.blooms.find(q=>q.key===b.key);
+  }
+  return null;
+}
+function notice(text){status.textContent=text;if(window.Explore)Explore.note(text)}
+const tickerEl=document.getElementById('ticker');
+function tick(text){if(!tickerEl.prepend)return;const d=document.createElement('div');d.textContent=text;tickerEl.prepend(d);while(tickerEl.children.length>3)tickerEl.lastChild.remove();setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),600)},6000)}
+let dimAt=-1e9;
+window.addEventListener('pointerdown',()=>{dimAt=performance.now()},{capture:true,passive:true});
+function ambientDim(){const e=(performance.now()-dimAt)/1000;if(e<1)return .3;if(e<1.5){const k=(e-1)/.5;return .3+.7*k*k*(3-2*k)}return 1}
+
+// ---------- input ----------
+layers.ui.canvas.addEventListener('pointerdown',e=>{
+  sessionActions++;
+  const rect=layers.ui.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+  const g=hitSpace(x,y);if(!g)return;
+  const sp=spaceOf(g.id),bloom=hitBloom(g,x,y);
+  if(bloom&&bloom.mature){harvest(sp,bloom);return}
+  if(bloom){notice(`${Succession.BLOOMS[bloom.key].name} · ${Math.floor(bloom.growth*100)}% grown · nothing withers here`)}
+  if(window.Explore)Explore.open({spaceId:g.id,from:{x:g.x,y:g.y,r:g.r}});
+});
+layers.ui.canvas.addEventListener('pointermove',e=>{
+  const rect=layers.ui.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+  const g=hitSpace(x,y);
+  const next=g?{id:g.id,x,y}:null;
+  if(hover?.id!==next?.id){hover=next;focusSpace=g?g.id:-1;uiDirty=true}else if(hover){hover.x=x;hover.y=y}
+  layers.ui.canvas.style.cursor=g?'pointer':'default';
+});
+layers.ui.canvas.addEventListener('pointerleave',()=>{hover=null;focusSpace=-1;uiDirty=true});
+addEventListener('resize',resize);
+document.addEventListener('visibilitychange',()=>{
+  const now=Date.now();
+  if(document.hidden){accruePool(now-anchor);recordSession()}
+  away=document.hidden;anchor=now;ecoLast=now;save();uiDirty=true;
+});
+addEventListener('beforeunload',()=>{recordSession();save()});
+
+// ---------- flow ----------
+function save(){
+  const now=Date.now();S.savedAt=now;S.version=SAVE_VERSION;
+  S.fauna=fauna.map(f=>({species:f.species,x:f.x,y:f.y,seed:f.seed}));
+  S.pests=pests.map(p=>({type:p.type,space:p.space,layer:p.layer,seed:p.seed}));
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(error){notice('storage unavailable · keep this tab open to keep your garden')}
+}
+// Validate a v3 Space object, rebuilding anything malformed onto a fresh Space
+// (never crash on a hand-edited save; stage/nurture/layers only ever go up).
+function sanitizeSpace(raw,id,now){
+  const sp=Succession.newSpace(id,{lineage:LINEAGE_NAMES.includes(raw?.lineage)?raw.lineage:'Anthropic',now});
+  if(!raw||typeof raw!=='object')return sp;
+  sp.nurture=Math.max(0,Number.isFinite(raw.nurture)?raw.nurture:0);
+  sp.stage=clamp(Number.isInteger(raw.stage)?raw.stage:0,0,9);
+  if(raw.layers&&typeof raw.layers==='object')for(const k of Succession.LAYER_KEYS)sp.layers[k]=clamp(Number.isFinite(raw.layers[k])?raw.layers[k]:0);
+  sp.createdAt=Number.isFinite(raw.createdAt)?raw.createdAt:now;sp.lastTendAt=Number.isFinite(raw.lastTendAt)?raw.lastTendAt:now;
+  sp.nextButterflyId=Number.isInteger(raw.nextButterflyId)?raw.nextButterflyId:1;sp.butterflyClock=Number.isFinite(raw.butterflyClock)?raw.butterflyClock:0;
+  Succession.idle(sp,0,0); // reconcile stage/layers/stand via the module's monotone path
+  for(const b of Array.isArray(raw.blooms)?raw.blooms:[]){
+    if(!b||!Succession.BLOOMS[b.key])continue;
+    const rec=Succession.openBloom(sp,b.key,Number.isFinite(b.openedAt)?b.openedAt:now,{level:b.level|0,growth:Number.isFinite(b.growth)?b.growth:0,mature:b.mature===true});
+    if(rec){rec.harvests=Math.max(0,b.harvests|0);if(Number.isFinite(b.lastHarvestAt))rec.lastHarvestAt=b.lastHarvestAt}
+  }
+  if(sp.stand&&raw.stand&&typeof raw.stand==='object'){
+    sp.stand.unlocked=sp.stand.unlocked||raw.stand.unlocked===true;
+    sp.stand.sold=Math.max(0,raw.stand.sold|0);sp.stand.revenue=Math.max(0,Number.isFinite(raw.stand.revenue)?raw.stand.revenue:0);
+    sp.stand.bouquets=(Array.isArray(raw.stand.bouquets)?raw.stand.bouquets:[]).filter(q=>q&&Succession.BLOOMS[q.key]).slice(0,Succession.TUNING.standCap).map(q=>({key:q.key,artifact:Succession.BLOOMS[q.key].artifact,lineage:q.lineage||sp.lineage,cutAt:Number.isFinite(q.cutAt)?q.cutAt:now,seed:Number.isFinite(q.seed)?q.seed:Math.random(),value:Number.isFinite(q.value)?q.value:Succession.BLOOMS[q.key].tokens}));
+  }
+  sp.butterflies=(Array.isArray(raw.butterflies)?raw.butterflies:[]).filter(b=>b&&['caterpillar','chrysalis','butterfly'].includes(b.phase)).map(b=>({id:b.id|0,phase:b.phase,phaseT:Math.max(0,+b.phaseT||0),seed:Number.isFinite(b.seed)?b.seed:Math.random(),cup:b.cup??null}));
+  return sp;
+}
+// v2.1 (grid) → v3: every old plant lands on the nearest layer of Space 0–2 by
+// column third (Succession.migrateFromGrid). Zero plant loss is the module's
+// contract; the report is kept on the save and printed to the console.
+function migrateGrid(data,now){
+  if(!Array.isArray(data.spaces)&&Array.isArray(data.beds))data.spaces=data.beds;
+  for(const p of data.plants||[])if(p&&p.bed!==undefined&&p.space===undefined)p.space=p.bed;
+  const {spaces,report}=Succession.migrateFromGrid(data,now);
+  const gridSize=Math.max(1,data.gridSize|0),col=new Map();for(const s of data.spaces||[])if(s&&Number.isInteger(s.id))col.set(s.id,s.col|0);
+  const bucket=id=>col.has(id)?clamp(Math.floor(col.get(id)*3/gridSize),0,2):1;
+  const paths=[];
+  for(const pp of Array.isArray(data.deerPaths)?data.deerPaths:[]){
+    if(!pp||!Number.isInteger(pp.a)||!Number.isInteger(pp.b))continue;
+    const a=Math.min(bucket(pp.a),bucket(pp.b)),b=Math.max(bucket(pp.a),bucket(pp.b));if(a===b)continue;
+    let q=paths.find(d=>d.a===a&&d.b===b);if(!q){q={a,b,w:0};paths.push(q)}q.w=Math.min(1,Math.max(q.w,clamp(pp.w,0,1)));
+  }
+  const out={version:SAVE_VERSION,spaces,tokens:Math.max(0,Number.isFinite(data.tokens)?data.tokens:0),createdAt:Number.isFinite(data.createdAt)?data.createdAt:now,savedAt:Number.isFinite(data.savedAt)?data.savedAt:now,deerPaths:paths,fauna:Array.isArray(data.fauna)?data.fauna:[],pests:[],migration:{...report,from:data.version||'legacy',at:now}};
+  console.info('[hatzfarm] migrated v'+(data.version||'?')+' grid save → v3:',JSON.stringify(report));
+  return out;
+}
+function restore(){
+  const now=Date.now();
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);if(!raw)return;
+    let data=JSON.parse(raw);
+    if(!data||typeof data!=='object')throw Error('Invalid save');
+    let migrated=null;
+    if(data.version!==SAVE_VERSION){
+      if(!Array.isArray(data.plants))throw Error('Invalid save');
+      data=migrateGrid(data,now);migrated=data.migration;
+    }
+    if(!Array.isArray(data.spaces)||!Number.isFinite(data.tokens)||data.tokens<0)throw Error('Invalid save');
+    const spaces=[0,1,2].map(id=>sanitizeSpace(data.spaces.find(s=>s&&s.id===id)||data.spaces[id],id,now));
+    const savedAt=Number.isFinite(data.savedAt)?data.savedAt:now,createdAt=Number.isFinite(data.createdAt)?data.createdAt:now;
+    const deerPaths=(Array.isArray(data.deerPaths)?data.deerPaths:[]).filter(pp=>pp&&Number.isInteger(pp.a)&&Number.isInteger(pp.b)&&pp.a>=0&&pp.a<3&&pp.b>=0&&pp.b<3&&pp.a!==pp.b).map(pp=>({a:pp.a,b:pp.b,w:clamp(pp.w,0,1)}));
+    const savedFauna=(Array.isArray(data.fauna)?data.fauna:[]).filter(f=>f&&['bird','squirrel','chipmunk','deer','rabbit'].includes(f.species)&&Number.isFinite(f.x)&&Number.isFinite(f.y)).map(f=>({species:f.species,x:f.x,y:f.y,seed:Number.isFinite(f.seed)?f.seed:Math.random()}));
+    const savedPests=(Array.isArray(data.pests)?data.pests:[]).filter(p=>p&&Pests.PESTS[p.type]&&Number.isInteger(p.space)&&p.space>=0&&p.space<3).slice(0,PEST_CAP);
+    S={version:SAVE_VERSION,spaces,tokens:data.tokens,createdAt,savedAt,deerPaths,fauna:savedFauna,pests:savedPests,migration:migrated||data.migration||null};
+    freeBloomUsed=spaces.map(sp=>sp.blooms.length>0);
+    // Away growth: the whole absence at the idle rate with catch-up falloff.
+    const awayMs=Math.max(0,now-savedAt);
+    idleAll(awayGrowthMs(awayMs),now);accruePool(awayMs);anchor=now;ecoLast=now;
+    fauna=S.fauna.map(f=>({species:f.species,x:f.x,y:f.y,seed:f.seed,state:'rest',stateT:1+Math.random()*2,tx:f.x,ty:f.y,facing:1,speed:14+Math.random()*10,actT:0}));
+    pests=savedPests.map(p=>({type:p.type,space:p.space,layer:PEST_LAYERS.some(l=>l[0]===p.layer)?p.layer:'moss',seed:Number.isFinite(p.seed)?p.seed:Math.random(),x:-20,y:-20,facing:1,state:'crawl',trail:p.type==='NOISE'?[]:null,hostType:'MOSS'}));
+    if(migrated)notice(`welcome back · ${migrated.migrated} plants found their layer across three Spaces · ${migrated.lost} lost`);
+    else notice('welcome back · your spaces kept growing');
+  }catch(error){console.warn('[hatzfarm] save could not be read',error);notice('save could not be read · a fresh garden is ready')}
+}
+function tend(sp,g,x,y,quiet){
+  const r=Succession.tend(sp,1,Date.now());
+  for(const ev of r.events){
+    if(ev.type==='stageUp')onStageUp(sp,ev);
+    else if(ev.type==='bloomAvailable')notice(`${sp.name} · ${Succession.BLOOMS[ev.bloom].name} can bloom on the ${Succession.layerFlavor(sp.kind,ev.layer)}`);
+  }
+  tendPulses.push({x:g.x,y:g.y,r:g.r,age:0,duration:.9});
+  fxRings.push({x,y,age:0,duration:.55,color:'#a8e4c9'});
+  const card=Succession.stageCard(sp);
+  if(!r.advanced&&!quiet)tick(`tended ${sp.name} · ${Math.floor(card.progress*100)}% to ${card.nextName?card.nextName.toLowerCase():'aligned'}`);
+  save();uiDirty=true;
+}
+function harvest(sp,bloom){
+  const g=geomOf(sp.id),v=renderView(sp),bv=v.blooms.find(b=>b.key===bloom.key),pos=SpaceRender.bloomAnchor(v,bv,g);
+  const res=Succession.harvestBloom(sp,bloom.key,Date.now());if(!res)return null;
+  const def=Succession.BLOOMS[bloom.key],art=ARTIFACTS[res.artifact];
+  harvestT.set(`${sp.id}:${bloom.key}`,Date.now());
+  flares.push({x:pos.x,y:pos.y,age:0,type:bloom.key,seed:bv.seed,lineage:sp.lineage});
+  for(let i=0;i<10;i++)particles.push({x:pos.x,y:pos.y,age:0,duration:.65+Math.random()*.55,bend:(Math.random()-.5)*150});
+  if(res.toStand){
+    const st=SpaceRender.standAnchor(sp,g);
+    particles.push({x:pos.x,y:pos.y,tx:st.x,ty:st.y,age:0,duration:1.1,bouquet:BLOOM_COLORS[bloom.key]});
+    tick(`harvested ${def.name} · bouquet ${sp.stand.bouquets.length}/${Succession.TUNING.standCap} at stand`);
+  }else{
+    addTokens(res.tokens,pos.x,pos.y-10);
+    tick(`harvested ${def.name} · +${res.tokens} tokens · ${art.name.toLowerCase()}`);
+  }
+  save();uiDirty=true;
+  return res;
+}
+// Open blooms the player can afford (see BLOOM_COST). One per ECO tick per Space.
+// One bloom-open path for the auto-opener and the Gardner's accepted proposals: cost, free first bloom, notice, save.
+function openBloomFor(sp,key){
+  if(!Succession.BLOOMS[key])return{ok:false,reason:'notReady'};
+  if(sp.blooms.some(b=>b.key===key))return{ok:false,reason:'exists'};
+  if(!Succession.availableBlooms(sp).includes(key))return{ok:false,reason:'notReady'};
+  const free=!freeBloomUsed[sp.id],cost=free?0:BLOOM_COST(key);
+  if(S.tokens<cost)return{ok:false,reason:'poor'};
+  const rec=Succession.openBloom(sp,key,Date.now());if(!rec)return{ok:false,reason:'notReady'};
+  if(free)freeBloomUsed[sp.id]=true;else addTokens(-cost);
+  const g=geomOf(sp.id),v=renderView(sp),pos=SpaceRender.bloomAnchor(v,v.blooms.find(b=>b.key===key),g);
+  fxRings.push({x:pos.x,y:pos.y,age:0,duration:.9,color:BLOOM_COLORS[key]});
+  tick(`${Succession.BLOOMS[key].name} bloomed · ${free?'free':`−${cost} tokens`}`);notice(`${sp.name} · ${Succession.BLOOMS[key].name} blooms on the ${Succession.layerFlavor(sp.kind,rec.layer)}`);
+  SpaceRender.warm(renderView(sp));
+  save();
+  return{ok:true,reason:null};
+}
+function openAffordableBlooms(){
+  for(const sp of S.spaces){
+    const avail=Succession.availableBlooms(sp).sort((a,b)=>BLOOM_COST(a)-BLOOM_COST(b));
+    if(!avail.length)continue;
+    openBloomFor(sp,avail[0]);
+  }
+}
+function buildSoilTile(){
+  const c=soilTile.getContext('2d');c.fillStyle='#0C0B10';c.fillRect(0,0,512,512);c.strokeStyle='#1d1a26';c.fillStyle='#1d1a26';c.lineWidth=1;
+  for(let i=0;i<42;i++){
+    const x=(i*137%496)+8.5,y=(i*83%496)+8.5,dx=(i%2?1:-1)*(18+i%5*9),dy=(i%3?1:-1)*(12+i%7*6);
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+dx,y);c.lineTo(x+dx,y+dy);c.stroke();c.beginPath();c.arc(x+dx,y+dy,2,0,TAU);c.fill();
+  }
+  const v=c.createRadialGradient(256,256,30,256,256,362);v.addColorStop(0,'#00000000');v.addColorStop(1,'#00000088');c.fillStyle=v;c.fillRect(0,0,512,512);
+}
+function resize(){
+  W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);
+  for(const {canvas,ctx} of Object.values(layers)){canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
+  // Three Spaces side by side, each ~1/3 of the width (PLAN §2b).
+  const top=H<360?54:100,bottom=34,areaH=Math.max(60,H-top-bottom),cell=(W-24)/SPACE_COUNT,r=Math.max(40,Math.min(cell*.44,areaH*.46));
+  layout=[0,1,2].map(id=>({id,x:12+cell*(id+.5),y:top+areaH/2+r*.04,r}));
+  hover=null;drawSoil();uiDirty=true;
+}
+function geomFor(id){const g=layout[id];const f=id===focusSpace?1.05:1;return {id,x:g.x,y:g.y,r:g.r*f}}
+
+// ---------- ecosystem tick ----------
+function ecoTick(now){
+  const gap=Math.max(0,now-ecoLast);ecoLast=now;
+  let effMs=gap*idleRate;if(away)effMs*=catchUpFraction(gap);
+  // Pests slow idle growth only (tends are the player's attention and stay
+  // whole). Drain ≤ 85% of the tick per Pests.growthPenalty; guildPlanting in
+  // the Food Forest passes pestResist=.3 (30% less drain). Growth is applied
+  // through Succession.idle so stage/layers/nurture can only ever rise.
+  for(const sp of S.spaces){
+    let ms=effMs;
+    const types={};for(const p of pests)if(p.space===sp.id)types[p.type]=(types[p.type]||0)+1;
+    if(Object.keys(types).length){
+      const res=Pests.growthPenalty(types,{pestResist:hasSynergy(sp.id,'guildPlanting')?GUILD_RESIST:0},ms);
+      ms=Math.max(0,ms-res.drain);
+    }
+    const r=Succession.idle(sp,ms,1);
+    for(const ev of r.events)if(ev.type==='stageUp')onStageUp(sp,ev);
+    Succession.growBlooms(sp,effMs);
+    Succession.butterflyCycle(sp,gap,{promptBlooms:bloomCount(sp,'PROMPT'),retrievalBlooms:bloomCount(sp,'RETRIEVAL')});
+    // specimenEscape (dev): a volunteer bloom opens free, occasionally.
+    if(hasSynergy(sp.id,'specimenEscape')&&Math.random()<.02){const a=Succession.availableBlooms(sp);if(a.length){Succession.openBloom(sp,a[Math.floor(Math.random()*a.length)],now);notice('a specimen escaped its bed · a volunteer bloom opens in the Glasshouse')}}
+  }
+  openAffordableBlooms();
+}
+
+// ---------- garden snapshot (per-Space scorer input) ----------
+function gardenSnapshot(){
+  return {
+    spaces:S.spaces.map(sp=>{const s=Succession.snapshot(sp);if(s.stand&&sp.stand)s.stand.bouquets=sp.stand.bouquets.map(b=>({artifact:b.artifact}));
+      for(const b of s.blooms){const rec=sp.blooms.find(q=>q.key===b.key);b.staleDays=b.mature&&rec?.lastHarvestAt?(Date.now()-rec.lastHarvestAt)/86400000:0}return s}),
+    pests:pests.map(p=>({space:p.space,type:p.type==='JAILBREAK'?'beetle':'weed'})),
+    decor:[],
+    hatz:{spaces:0,automodel:0,autotool:0,activate:0},
+    magnet:gardenVisitorDraw*100+matureCount()*10,
+    now:Date.now(),
+  };
+}
+function matureCount(){return S.spaces.reduce((n,sp)=>n+matureBlooms(sp).length,0)}
+function refreshScore(){
+  scoreBreakdown=Visitors.score(gardenSnapshot());
+  const m=scoreBreakdown.moment;
+  if(m&&m.id!==lastMomentId){
+    if(lastMomentId!==null)notice(`${m.name} · ${m.effect}`);
+    lastMomentId=m.id;
+    if(m.id==='frontier'&&!gardenCardShown){gardenCardShown=Visitors.gardenCard(gardenSnapshot());notice('a Garden Card was generated · the garden remembers this')}
+  }
+}
+
+// ---------- pests (M6, per Space) ----------
+// Clusters arrive from screen edges, head for a layer of one Space and sit on
+// its anchor drinking idle growth. No-fail: see ecoTick.
+function pestTargets(){
+  const out=[];
+  for(const sp of S.spaces){
+    const g=geomOf(sp.id),st=Succession.stageOf(sp);
+    for(const [layer,minStage] of PEST_LAYERS){
+      if(st<minStage)continue;
+      const a=SpaceRender.layerAnchor(sp,layer,g);
+      const host=matureBlooms(sp)[0]?.key||(layer==='tree'||layer==='canopy'?'TREE':layer==='vines'?'VINE':layer==='rock'?'ROCK':layer==='ferns'?'FERN':'MOSS');
+      out.push({type:host,space:sp.id,layer,x:a.x,y:a.y,pestDeter:st>=9?.3:0});
+    }
+  }
+  return out;
+}
+function spawnPestCluster(){
+  if(pests.length>=PEST_CAP)return;
+  const keys=Object.keys(Pests.TYPES),type=keys[Math.floor(Math.random()*keys.length)];
+  const cluster=Pests.spawnCluster({type,width:W,height:H,cx:W/2,cy:H/2,t:animationTime});
+  if(!cluster)return;
+  const target=Pests.pickTarget(pestTargets(),type);
+  if(!target)return;
+  for(const m of cluster.members)pests.push({type,space:target.space,layer:target.layer,x:m.x,y:m.y,seed:m.seed,facing:m.facing,state:'crawl',trail:type==='NOISE'?[]:null,hostType:target.type});
+}
+function updatePests(dt){
+  for(const p of pests){
+    const g=geomOf(p.space),a=SpaceRender.layerAnchor(spaceOf(p.space),p.layer,g);
+    const dx=a.x-p.x,dy=a.y-p.y,d=Math.hypot(dx,dy);
+    if(d>6){
+      const speed=Pests.PESTS[p.type].speed*dt;
+      p.x+=dx/d*Math.min(d,speed);p.y+=dy/d*Math.min(d,speed);p.facing=dx<0?-1:1;p.state='crawl';
+      if(p.trail&&Math.random()<dt*3)p.trail.push({x:p.x,y:p.y,age:0});
+    }else p.state='feed';
+    if(p.trail){for(const t of p.trail)t.age+=dt;p.trail=p.trail.filter(t=>t.age<Pests.TRAIL_LIFE)}
+  }
+  // Autotool Lv1 (PLAN §5): 5+ pests → a Tool Call clears them unprompted.
+  const check=Pests.autotoolCheck(pests.length,1,animationTime,autotoolLastClear);
+  if(check.clear){
+    const xp=Pests.clearReward(pests);
+    for(const p of pests)fxRings.push({x:p.x,y:p.y,age:0,duration:.7,color:'#ffe9a8'});
+    if(xp>0)tick(`autotool cleared ${pests.length} pests · +${xp} xp`);
+    autotoolLastClear=animationTime;pests=[];
+  }
+}
+function drawPests(){
+  const c=layers.plants.ctx;
+  for(const p of pests){
+    if(p.trail&&p.trail.length)Pests.drawTrail(c,{trail:p.trail,t:animationTime});
+    Pests.drawPest(c,{type:p.type,x:p.x,y:p.y,t:animationTime,seed:p.seed,facing:p.facing,state:p.state,hostType:p.hostType});
+  }
+}
+
+// ---------- visitors (per-Space tours) ----------
+// A visitor walks to each planned Space, steps up to the blooms it inspects,
+// buys a bouquet at the Flower Garden stand when the plan says so (tokens are
+// paid at that moment), then leaves. Waypoints are built once at spawn.
+function spawnVisitor(){
+  if(!revealed('visitors'))return;
+  if(visitors.length>=VISITOR_CAP||!scoreBreakdown)return;
+  const pick=Visitors.pickVisitor(scoreBreakdown,Math.random,{familiesPresent:S.spaces.map(s=>s.lineage)});
+  const tour=Visitors.planTour(gardenSnapshot(),scoreBreakdown,pick,Math.random);
+  const route=[];
+  for(const id of tour.spaces){
+    const sp=spaceOf(id),g=geomOf(id),v=renderView(sp);
+    route.push({kind:'arrive',space:id,x:g.x-g.r*.55,y:g.y+g.r*.8});
+    for(const ins of tour.inspections.filter(i=>i.space===id)){
+      const bv=v.blooms.find(b=>b.key===ins.bloomKey);if(!bv)continue;
+      const a=SpaceRender.bloomAnchor(v,bv,g);route.push({kind:'inspect',space:id,bloomKey:ins.bloomKey,x:a.x+14,y:a.y+6});
+    }
+    if(tour.buysAt===id&&sp.stand){const st=SpaceRender.standAnchor(sp,g);route.push({kind:'buy',space:id,x:st.x-22*st.scale,y:st.y+10*st.scale})}
+  }
+  if(!route.length){const g=geomOf(0);route.push({kind:'arrive',space:0,x:g.x,y:g.y+g.r*.8})}
+  const startY=route[0].y;
+  visitors.push({species:pick.archetype.id,x:-20,y:startY,seed:Math.random(),state:'walk',stateT:0,route,step:0,tx:route[0].x,ty:route[0].y,facing:1,speed:22+Math.random()*8,tour,quote:tour.quote,lineage:pick.archetype.id==='lineageModel'?S.spaces[0].lineage:null});
+}
+function updateVisitors(dt){
+  for(const v of visitors.slice()){
+    v.stateT+=dt;
+    if(v.state==='walk'){
+      const dx=v.tx-v.x,dy=v.ty-v.y,d=Math.hypot(dx,dy);
+      if(d<4){v.state='act';v.stateT=0;visitorArrive(v,v.route[v.step])}
+      else{const step=Math.min(d,v.speed*dt);v.x+=dx/d*step;v.y+=dy/d*step;v.facing=dx<0?-1:1}
+    }else if(v.state==='act'&&v.stateT>(v.route[v.step]?.kind==='inspect'?1.6:2.6)){
+      v.step++;
+      const wp=v.route[v.step];
+      if(!wp){v.state='leave';v.tx=-30;v.ty=v.y}
+      else{v.tx=wp.x;v.ty=wp.y;v.state='walk'}
+    }else if(v.state==='leave'){
+      const dx=v.tx-v.x,dy=v.ty-v.y,d=Math.hypot(dx,dy);
+      if(d<4){visitors.splice(visitors.indexOf(v),1);continue}
+      v.x+=dx/d*Math.min(d,v.speed*dt);v.y+=dy/d*Math.min(d,v.speed*dt);v.facing=dx<0?-1:1;
+    }
+  }
+}
+function visitorArrive(v,wp){
+  const A=v.tour.visitor.archetype,sp=spaceOf(wp.space);
+  if(wp.kind==='inspect'){
+    notice(`${A.name} admires the ${Succession.BLOOMS[wp.bloomKey].name.toLowerCase()} in ${sp.name}`);
+    fxRings.push({x:v.x,y:v.y-6,age:0,duration:.6,color:'#ecebf3'});return;
+  }
+  if(wp.kind==='buy'){
+    const n=hasSynergy(0,'marketDay')?2:1;let paid=0,bought=0;
+    for(let i=0;i<n;i++){const sale=Succession.sellBouquet(sp,Date.now());if(!sale)break;paid+=sale.tokens;bought++}
+    if(bought){addTokens(paid,v.x,v.y-18);tick(`visitor bought ${bought} bouquet${bought>1?'s':''} · +${paid} tokens`);fxRings.push({x:v.x,y:v.y,age:0,duration:.9,color:'#d9a23a'});save()}
+    return;
+  }
+  // Arrive at a Space: react to its synergy, leave the archetype's gift (all small-positive or cosmetic — no-fail).
+  const syn=activeSynergies(wp.space)[0];
+  notice(syn?`${A.name}: "${v.quote}" · ${syn.name} blooms in ${sp.name}`:`${A.name}: "${v.quote}"`);
+  if(A.id==='mspClient'&&Math.random()<.5)addTokens(2,v.x,v.y-18);
+  else if(A.id==='endUser')Succession.tend(sp,.5);
+  else if(A.id==='ceo'){addTokens(5,v.x,v.y-18);if(gardenCardShown)gardenCardShown.foil=true}
+  else if(A.id==='lineageModel')for(const s of S.spaces)Succession.tend(s,.5);
+  if(A.id==='auditor'&&scoreBreakdown){
+    const ps=scoreBreakdown.perSpace[wp.space];
+    if(ps&&ps.tidiness<100&&pests.length<PEST_CAP){spawnPestCluster();notice('the auditor left a finding · a pest cluster follows')}
+    else notice('the auditor left a compliance stamp · the rock glows a little prouder');
+  }
+  fxRings.push({x:v.x,y:v.y,age:0,duration:.8,color:'#d9a23a'});
+}
+function drawVisitors(){
+  if(!revealed('visitors'))return;
+  const c=layers.plants.ctx;
+  for(const v of visitors)Visitors.drawVisitor(c,{species:v.species,x:v.x,y:v.y,t:animationTime,facing:v.facing,state:v.state==='act'?'act':'walk',seed:v.seed,lineage:v.lineage});
+}
+
+// ---------- fauna ----------
+function faunaWeights(){
+  const mature=matureCount(),moss=S.spaces.reduce((n,sp)=>n+(sp.layers.mossReach||0),0);
+  return Lineage.faunaAttraction({score:Math.min(1000,scoreBreakdown?.total||0),visitorDraw:gardenVisitorDraw,matureCount:mature,mossTiles:moss,spaceCount:SPACE_COUNT,faunaCap:FAUNA_CAP});
+}
+function spawnFauna(){
+  const w=faunaWeights(),entries=Object.entries(w).filter(([k,v])=>v>0&&k!=='bird'); // butterflies replaced songbirds (PLAN §2b fauna)
+  if(!entries.length||fauna.length>=FAUNA_CAP)return;
+  const total=entries.reduce((s,[,v])=>s+v,0);
+  let r=Math.random()*total,species='rabbit';
+  for(const [k,v] of entries){r-=v;if(r<=0){species=k;break}}
+  const g=layout[Math.floor(Math.random()*layout.length)];
+  fauna.push({species,x:g.x,y:g.y+g.r*.6,seed:Math.random(),state:'rest',stateT:1+Math.random()*2,tx:g.x,ty:g.y+g.r*.6,facing:1,speed:14+Math.random()*10,actT:0});
+}
+function updateFauna(dt){
+  for(const f of fauna){
+    f.stateT-=dt;
+    if(f.state==='walk'){
+      const dx=f.tx-f.x,dy=f.ty-f.y,d=Math.hypot(dx,dy);
+      if(d<3){f.state='rest';f.stateT=1.5+Math.random()*3;faunaArrive(f)}
+      else{const step=Math.min(d,f.speed*dt);f.x+=dx/d*step;f.y+=dy/d*step;f.facing=dx<0?-1:1}
+    }else if(f.state==='rest'){
+      if(f.stateT<=0){
+        const g=layout[Math.floor(Math.random()*layout.length)];
+        f.tx=g.x+(Math.random()-.5)*g.r;f.ty=g.y+g.r*.6+(Math.random()-.5)*g.r*.3;f.state='walk';
+      }
+    }else if(f.state==='act'){f.actT+=dt;if(f.actT>2.2){f.state='rest';f.stateT=1+Math.random()*2}}
+  }
+}
+function nearestSpace(x,y){let best=null,bd=Infinity;for(const g of layout){const d=Math.hypot(x-g.x,y-g.y);if(d<bd){bd=d;best=g}}return best}
+function faunaArrive(f){
+  // Species behaviours (PLAN §2 fauna table): all cosmetic or small-positive; fauna are never harmed.
+  const g=nearestSpace(f.x,f.y),sp=g?spaceOf(g.id):null;if(!sp)return;
+  f.state='act';f.actT=0;
+  if(f.species==='squirrel'){
+    // Buries a seed: occasionally an available bloom opens for free (volunteer).
+    if(Math.random()<.25){const a=Succession.availableBlooms(sp);if(a.length){Succession.openBloom(sp,a[0],Date.now());fxRings.push({x:f.x,y:f.y,age:0,duration:.8,color:'#a8e4c9'});notice(`a squirrel buried a seed · a volunteer ${Succession.BLOOMS[a[0]].name.toLowerCase()} sprouts in ${sp.name}`)}}
+  }else if(f.species==='chipmunk'){
+    if(Math.random()<.5){addTokens(1,f.x,f.y-10);fxRings.push({x:f.x,y:f.y,age:0,duration:.6,color:'#d9a23a'})}
+  }else if(f.species==='deer'){
+    const other=layout[Math.floor(Math.random()*layout.length)];
+    if(other&&other.id!==g.id){const a=Math.min(g.id,other.id),b=Math.max(g.id,other.id);let pp=S.deerPaths.find(d=>d.a===a&&d.b===b);if(!pp){pp={a,b,w:.08};S.deerPaths.push(pp)}else pp.w=Math.min(1,pp.w+.08);drawSoil()}
+  }else if(f.species==='rabbit'){
+    if(Math.random()<.3)for(let i=0;i<3;i++)particles.push({x:f.x,y:f.y,age:0,duration:.8+Math.random()*.4,bend:(Math.random()-.5)*60,leaf:true});
+    else Succession.tend(sp,.2);
+  }
+}
+// ---------- update ----------
+function update(dt,now){
+  animationTime+=dt;
+  const bonusMs=poolDrain(now);
+  if(bonusMs>0)idleAll(bonusMs,now);
+  ecoAccum+=dt;faunaAccum+=dt;pestAccum+=dt;visitorAccum+=dt;scoreAccum+=dt;
+  if(ecoAccum>=ECO_MS/1000){ecoAccum=0;gardenVisitorDraw=0;ecoTick(now)}
+  if(faunaAccum>=FAUNA_MS/1000){faunaAccum=0;spawnFauna()}
+  if(pestAccum>=PEST_MS/1000){pestAccum=0;spawnPestCluster()}
+  if(scoreAccum>=SCORE_MS/1000){scoreAccum=0;refreshScore()}
+  if(visitorAccum>=VISITOR_MS/1000){visitorAccum=0;spawnVisitor()}
+  updatePests(dt);updateVisitors(dt);updateFauna(dt);
+  particles.forEach(p=>{p.age+=dt});particles=particles.filter(p=>p.age<p.duration);
+  flares.forEach(f=>{f.age+=dt});flares=flares.filter(f=>f.age<1.5);
+  fxRings.forEach(r=>{r.age+=dt});fxRings=fxRings.filter(r=>r.age<r.duration);
+  tendPulses.forEach(r=>{r.age+=dt});tendPulses=tendPulses.filter(r=>r.age<r.duration);
+  toasts.forEach(t=>{t.age+=dt});toasts=toasts.filter(t=>t.age<1.2);
+  if(hover&&now-hoverCardAt>250){hoverCardAt=now;uiDirty=true}
+  if(TUNING)renderTuning();
+}
+
+// ---------- draw ----------
+function circle(c,x,y,r){c.beginPath();c.arc(x,y,Math.max(0,r),0,TAU)}
+function drawSoil(){
+  const c=layers.soil.ctx;c.clearRect(0,0,W,H);c.fillStyle=c.createPattern(soilTile,'repeat');c.fillRect(0,0,W,H);
+  c.save();c.lineCap='round';
+  for(const pp of S.deerPaths){
+    const A=layout[pp.a],B=layout[pp.b];if(!A||!B)continue;
+    c.strokeStyle=`rgba(122,106,90,${.06+pp.w*.12})`;c.lineWidth=1+pp.w*2;
+    c.beginPath();c.moveTo(A.x,A.y+A.r*.5);c.quadraticCurveTo((A.x+B.x)/2,(A.y+B.y)/2+14,B.x,B.y+B.r*.5);c.stroke();
+  }
+  c.restore();
+}
+function drawSpaces(now,dusk,lod){
+  const c=layers.plants.ctx;c.clearRect(0,0,W,H);
+  for(const sp of S.spaces){
+    const g=geomFor(sp.id),v=renderView(sp,now);
+    SpaceRender.drawSpace(c,{space:v,x:g.x,y:g.y,r:g.r,t:animationTime,dusk:dusk.night,seed:sp.id,lod:lod==='active'?'full':lod==='idle'?'corner':'background'});
+    // Synergies are per Space (perSpace[i].activeSynergies) and the aura is clipped to that circle — nothing leaks between Spaces.
+    const syn=activeSynergies(sp.id);
+    if(syn.length&&revealed('synergies'))SpaceRender.drawSynergyAura(c,{x:g.x,y:g.y,r:g.r,t:animationTime,lod:lod==='active'?'full':lod==='idle'?'corner':'background',synergies:syn.map(s=>({id:s.id,name:s.name}))});
+    SpaceRender.drawRim(c,{x:g.x,y:g.y,r:g.r,t:animationTime,space:sp,lineage:sp.lineage,stage:Succession.stageOf(sp),focused:sp.id===focusSpace});
+    // Stage pip under the label: "stage 5 · Tree".
+    c.font='9px ui-monospace,monospace';c.textAlign='center';c.fillStyle='#9a97ab';
+    c.fillText(`${Succession.KINDS[sp.kind].garden} · stage ${Succession.stageOf(sp)} · ${Succession.STAGES[Succession.stageOf(sp)].name.toLowerCase()}`,g.x,g.y+g.r+16);
+  }
+}
+function drawFaunaLayer(lod){
+  const c=layers.plants.ctx;
+  for(const f of fauna)Flora.drawFauna(c,{species:f.species,x:f.x,y:f.y,t:animationTime,facing:f.facing,state:f.state,seed:f.seed});
+  drawPests();drawVisitors();
+  if(window.Gardner&&revealed('gardner'))Gardner.draw(c,{t:animationTime,lod});
+}
+function drawFx(dusk,lod){
+  const c=layers.fx.ctx;c.clearRect(0,0,W,H);
+  // M8 seasonal decor: cosmetic ambient layer (particles + tint), LOD-aware.
+  if(window.Seasons&&revealed('seasons'))Seasons.drawAmbient(c,{w:W,h:H,t:animationTime,lod,dim:ambientDim()});
+  const glow=lod!=='background'; // idle keeps event glow (flares); background drops all
+  c.globalCompositeOperation='source-over';c.globalAlpha=dusk.alpha;c.fillStyle=dusk.color;c.fillRect(0,0,W,H);c.globalAlpha=1;
+  // Tend pulse: the green ring that is the one verb (PLAN §2b interaction model).
+  for(const p of tendPulses){const t=clamp(p.age/p.duration);c.save();circle(c,p.x,p.y,p.r);c.clip();c.strokeStyle='#a8e4c9';c.globalAlpha=(1-t)*.6;c.lineWidth=2+t*3;circle(c,p.x,p.y,p.r*t);c.stroke();c.restore()}
+  c.globalCompositeOperation='lighter';
+  if(glow)for(const f of flares)Flora.harvestFlare(c,{type:f.type,x:f.x,y:f.y,t:f.age,seed:f.seed});
+  for(const r of fxRings){const t=clamp(r.age/r.duration);c.strokeStyle=r.color;c.globalAlpha=(1-t)*.7;c.lineWidth=r.big?2:1;circle(c,r.x,r.y,4+t*(r.big?90:22));c.stroke()}
+  c.globalAlpha=1;
+  for(const p of particles){
+    const t=clamp(p.age/p.duration),ease=1-(1-t)**3;
+    if(p.leaf){c.globalAlpha=1-t;c.fillStyle='#a8d68a';c.save();c.translate(p.x+Math.sin(t*Math.PI)*p.bend,p.y-t*40);c.rotate(t*4);c.beginPath();c.ellipse(0,0,3,1.5,0,0,TAU);c.fill();c.restore()}
+    else if(p.bouquet){const x=mix(p.x,p.tx,ease),y=mix(p.y,p.ty,ease)-Math.sin(t*Math.PI)*30;c.globalAlpha=1-t*.3;c.fillStyle=p.bouquet;circle(c,x,y,3.5);c.fill();c.fillStyle='#5a8a4a';c.fillRect(x-.5,y+3,1,6)}
+    else{const x=mix(p.x,65,ease)+Math.sin(t*Math.PI)*p.bend,y=mix(p.y,45,ease)-Math.sin(t*Math.PI)*75;c.globalAlpha=1-t*.6;c.fillStyle='#d9a23a';circle(c,x,y,2.5*(1-t*.5));c.fill()}
+  }
+  c.globalAlpha=1;c.globalCompositeOperation='source-over';
+  c.font='bold 11px ui-monospace,monospace';c.textAlign='center';
+  for(const t of toasts){const k=clamp(t.age/1.2);c.globalAlpha=1-k;c.fillStyle=t.color;c.fillText(t.text,t.x,t.y-k*26)}
+  c.globalAlpha=1;
+}
+// BS-4 honor-box HUD panel (take-back #5): a small display-only panel showing
+// the answerflower stand's stock and prices so token income is legible. Reads
+// existing state, changes nothing. The stand is on the Flower Garden (Space 0,
+// sales kind); it unlocks at stage 7 (Succession.TUNING.standUnlockStage). When
+// locked, the panel shows a quiet locked line instead. Bouquets sell at
+// Succession.TUNING.standMultiplier (1.5×) the harvest value.
+function renderHonorBox(){
+  if(!honorBoxEl)return;
+  const sp=S.spaces[0], stand=sp&&sp.stand;
+  if(!stand){
+    honorBoxEl.hidden=true;return;
+  }
+  const cap=Succession.TUNING.standCap, mult=Succession.TUNING.standMultiplier;
+  const stock=Array.isArray(stand.bouquets)?stand.bouquets.length:0;
+  const tokens=S.tokens||0;
+  let html='';
+  if(!stand.unlocked){
+    html='<div class="hTitle">ANSWERFLOWER STAND</div><div class="hLock">the stand opens at pollinators</div>';
+  }else{
+    html='<div class="hTitle">ANSWERFLOWER STAND</div>'
+      +`<div class="hRow">stock ${stock}/${cap} bouquets</div>`
+      +`<div class="hRow">bouquets sell at ${mult.toFixed(1)}× value</div>`
+      +`<div class="hRow">${tokens} tokens</div>`;
+  }
+  honorBoxEl.innerHTML=html;
+  honorBoxEl.hidden=false;
+}
+
+function drawUi(){
+  if(!uiDirty)return;uiDirty=false;const c=layers.ui.ctx;c.clearRect(0,0,W,H);c.textAlign='left';
+  if(!hover)return;
+  const sp=spaceOf(hover.id),g=geomFor(sp.id),card=Succession.stageCard(sp);
+  c.font='10px ui-monospace,monospace';
+  const lines=[];
+  lines.push({t:`${card.name} · ${card.garden}${revealed('lineage')?` · ${sp.lineage}`:''}`,col:'#4fb3e8'});
+  lines.push({t:`stage ${card.stage} · ${card.stageName}${card.nextName?` · ${Math.floor(card.progress*100)}% to ${card.nextName}`:' · aligned'}`,col:'#ecebf3'});
+  lines.push({t:card.reading,col:'#9a97ab'});
+  const curLayer=Succession.STAGES[card.stage].layer;
+  if(curLayer)lines.push({t:`here: ${Succession.layerFlavor(sp.kind,curLayer)}`,col:'#a8d68a'});
+  if(card.nextStage!==null){const nl=Succession.STAGES[card.nextStage].layer;lines.push({t:`next: ${card.nextName}${nl?` — ${Succession.layerFlavor(sp.kind,nl)}`:''} · ${card.nextReading}`,col:'#9a97ab'})}
+  if(card.blooms.length)lines.push({t:'blooms: '+card.blooms.map(b=>`${ARTIFACTS[b.artifact].icon}${b.name}${b.mature?' ✓':` ${Math.floor(b.growth*100)}%`}`).join(' · '),col:'#d9a23a'});
+  if(card.available.length)lines.push({t:'can open: '+card.available.map(k=>`${Succession.BLOOMS[k].name} (${!freeBloomUsed[sp.id]?'free':BLOOM_COST(k)+'t'})`).join(', '),col:'#8a85d8'});
+  if(revealed('synergies')&&activeSynergies(sp.id).length)lines.push({t:'synergies: '+activeSynergies(sp.id).map(s=>s.name).join(', '),col:'#d9a23a'});
+  if(sp.stand){lines.push({t:sp.stand.unlocked?`answerflower stand · ${sp.stand.bouquets.length}/${Succession.TUNING.standCap} bouquets · ${sp.stand.sold} sold · ${sp.stand.revenue} tokens`:`answerflower stand opens at stage ${Succession.TUNING.standUnlockStage}`,col:'#e0875a'})}
+  lines.push({t:card.blooms.some(b=>b.mature)?'click a mature bloom to harvest · click elsewhere to tend':'click to tend',col:'#777186'});
+  const tw=Math.min(300,W-16),wrapped=[];
+  for(const l of lines)for(const w of wrapText(c,l.t,tw-20))wrapped.push({t:w,col:l.col});
+  const th=wrapped.length*13+12;
+  let x=clamp(hover.x+16,6,Math.max(6,W-tw-6)),y=clamp(hover.y+16,6,Math.max(6,H-th-6));
+  c.fillStyle='#16141bf5';c.fillRect(x,y,tw,th);c.fillStyle='#4fb3e8';c.fillRect(x,y,2,th);
+  wrapped.forEach((l,i)=>{c.fillStyle=l.col;c.fillText(l.t,x+10,y+16+i*13)});
+}
+
+// ---------- tuning panel (?tuning) ----------
+function renderTuning(){
+  if(!TUNING){tuningPanel.hidden=true;return}
+  tuningPanel.hidden=false;
+  const secs=(sessionStart?Date.now()-sessionStart:0)/1000,w=faunaWeights(),st=SpaceRender.stats();
+  const spaceLines=S.spaces.map(sp=>{const ps=scoreBreakdown?.perSpace?.[sp.id];return `${sp.name.replace('The ','')} <b>s${Succession.stageOf(sp)}</b> n<b>${Math.round(sp.nurture)}</b> b<b>${sp.blooms.length}</b>/${matureBlooms(sp).length}✓ bf<b>${sp.butterflies.length}</b>${sp.stand?` stand<b>${sp.stand.unlocked?sp.stand.bouquets.length:'—'}</b>`:''}${ps?` · <b>${Math.round(ps.total)}</b>${ps.activeSynergies.length?' · '+ps.activeSynergies.map(s=>s.name).join(', '):''}`:''}`});
+  tuningPanel.innerHTML=`<div class="tTitle">SPACE RHYTHM</div>`
+    +`archetype <b>${archetype}</b><br>idle rate R <b>${idleRate.toFixed(2)}</b> <input type="range" min="${R_MIN}" max="${R_MAX}" step="0.01" value="${idleRate}" oninput="void 0" disabled><br>`
+    +`attention pool <b>${attentionPool.toFixed(2)}h</b> · spent <b>${poolSpent.toFixed(2)}h</b><br>`
+    +`band target <b>${Math.round(BAND*100)}%</b> · bounds [${R_MIN}, ${R_MAX}]<br>`
+    +`session <b>${Math.floor(secs/60)}m ${Math.floor(secs%60)}s</b> · actions <b>${sessionActions}</b><br>`
+    +`cache <b>${st.built}/${st.max}</b> (${(st.bytes/1048576).toFixed(1)} MB) · flora <b>${Flora.cacheStats().built}</b>`
+    +`<div class="tTitle" style="margin-top:6px">SPACES</div>${spaceLines.join('<br>')}`
+    +(S.migration?`<br>migration: <b>${S.migration.migrated}/${S.migration.total}</b> plants · lost <b>${S.migration.lost}</b>`:'')
+    +`<div class="tTitle" style="margin-top:6px">FAUNA</div>`
+    +`count <b>${fauna.length}/${FAUNA_CAP}</b> · weights s<b>${w.squirrel}</b> c<b>${w.chipmunk}</b> d<b>${w.deer}</b> r<b>${w.rabbit}</b>`
+    +`<div class="tTitle" style="margin-top:6px">PESTS</div>`
+    +`count <b>${pests.length}/${PEST_CAP}</b> · autotool <b>Lv1</b> · last clear <b>${autotoolLastClear<-1e8?'—':animationTime-autotoolLastClear|0}s ago</b>`
+    +`<div class="tTitle" style="margin-top:6px">ATTRACTIVENESS</div>`
+    +(scoreBreakdown?`total <b>${scoreBreakdown.total}</b> · C<b>${scoreBreakdown.coherence}</b> H<b>${scoreBreakdown.harmony}</b> V<b>${scoreBreakdown.variety}</b> T<b>${scoreBreakdown.tidiness}</b> A<b>${scoreBreakdown.aura}</b><br>`
+      +`moment <b>${scoreBreakdown.moment?.name||'—'}</b>${scoreBreakdown.moment?.next?` · next ${scoreBreakdown.moment.next}`:''}<br>`
+      +`visitors/day <b>${scoreBreakdown.visitorsPerDay}</b> · on screen <b>${visitors.length}/${VISITOR_CAP}</b> · stand draw <b>${(scoreBreakdown.standDraw||0).toFixed(2)}</b>`
+      +(scoreBreakdown.tidinessPenalties.length?`<br>penalties: ${scoreBreakdown.tidinessPenalties.map(p=>`${p.label} ${p.amount}`).join(', ')}`:''):'scoring…');
+}
+
+// ---------- loop ----------
+// LOD (M8a): tier drives rendering only — logic always runs on real dt, so
+// no tier can make the garden regress. Background heartbeat keeps the world
+// ticking + renders once per beat while the tab is hidden.
+function frame(dt,now){const dusk=duskAt(now);try{update(dt,now)}catch(e){console.warn('[hatzfarm] update skipped',e)}if(window.Gardner&&revealed('gardner')){try{Gardner.tick(dt)}catch(e){console.warn('[hatzfarm] gardner tick skipped',e)}}const lod=LOD.tier();if(!(window.Explore&&Explore.isOpen())){try{drawSpaces(now,dusk,lod)}catch(e){console.warn('[hatzfarm] spaces draw skipped',e)}}try{drawFaunaLayer(lod)}catch(e){console.warn('[hatzfarm] fauna draw skipped',e)}try{drawFx(dusk,lod)}catch(e){console.warn('[hatzfarm] fx draw skipped',e)}try{drawUi()}catch(e){console.warn('[hatzfarm] ui draw skipped',e)}try{renderHonorBox()}catch(e){console.warn('[hatzfarm] honor box skipped',e)}}
+function loop(timestamp){
+  const lod=LOD.tier();
+  if(lod==='background'){requestAnimationFrame(loop);return} // stay scheduled: browsers pause rAF while hidden, but the chain must survive the round trip or the garden renders at watchdog speed (1 fps) forever after
+  // One clock (performance.now) for lastFrame everywhere; the rAF timestamp is on the same clock.
+  const dt=lastFrame?Math.min(.1,Math.max(0,(timestamp-lastFrame)/1000)):0;
+  lastFrame=timestamp;
+  if(lod==='idle'&&skipFrame){skipFrame=false;requestAnimationFrame(loop);return} // 30 fps: skip alternate rAF
+  if(lod==='idle')skipFrame=true;
+  frame(dt,Date.now());requestAnimationFrame(loop);
+}
+let skipFrame=false;
+LOD.attach({heartbeat:()=>{const p=performance.now(),gap=p-lastFrame;lastFrame=p;frame(Math.min(1,gap/1000),Date.now())}});
+// rAF-starvation watchdog: if the browser throttles or starves rAF (hidden
+// tabs, headless virtual-time runs), a 1 Hz timer keeps the world ticking.
+let watchdog=0;
+function startWatchdog(){
+  if(watchdog)return;
+  watchdog=setInterval(()=>{const p=performance.now(),gap=p-lastFrame;if(lastFrame&&gap>2000)frame(Math.min(1,gap/1000),Date.now())},1000);
+}
+// Debug / harness hook (read-only snapshot + the save for smoke tests).
+window.__sg={state:()=>S,score:()=>scoreBreakdown,layout:()=>layout,pests:()=>pests,visitors:()=>visitors,refreshScore,spawnVisitor,spawnPestCluster,ecoTick:()=>ecoTick(Date.now()),save,tend:(id)=>tend(spaceOf(id),geomFor(id),layout[id].x,layout[id].y)};
+// M8c: garden map overlay + share card (read-only over state).
+if(window.SHARE)SHARE.attach({getState:()=>S,getScore:()=>scoreBreakdown,mapButton:document.getElementById('mapBtn'),overlay:document.getElementById('shareOverlay')});
+// M9: close-up explore view. Tend/harvest route through the same functions as the garden clicks.
+if(window.Explore)Explore.attach({getState:()=>S,renderView,host:document.getElementById('garden'),hooks:{tend:(sp,g,x,y)=>tend(sp,g,x,y),harvest:(sp,b)=>harvest(sp,b),synergies:id=>activeSynergies(id)}});
+if(window.Lore)Lore.attach({hasSave:()=>!!localStorage.getItem(SAVE_KEY),showStatus:notice,titleEl:document.querySelector('.hud .title'),host:document.getElementById('garden')});
+// The Gardner: a wandering NPC who tends the Spaces and leaves memos. Session-only; accept goes through openBloomFor.
+if(window.Gardner)Gardner.attach({getState:()=>S,geomFor,tend:id=>{const sp=spaceOf(id);if(sp)tend(sp,geomFor(id),layout[id].x,layout[id].y,true)},notice,host:document.getElementById('garden'),mapButton:document.getElementById('mapBtn'),hooks:{openBloom:(id,key)=>openBloomFor(spaceOf(id),key)}});
+buildSoilTile();loadTelemetry();restore();tokenLabel.textContent=`${S.tokens} TOKENS`;resize();
+if(window.Seasons&&!(window.Lore&&Lore.isFirstRun())&&revealed('seasons'))notice(`three little spaces for things to grow · ${Seasons.getMetadata(Seasons.currentSeason()).name.toLowerCase()} air`);
+for(const sp of S.spaces)SpaceRender.warm(renderView(sp));
+refreshScore();requestAnimationFrame(loop);startWatchdog();
+})();
+</script></body></html>

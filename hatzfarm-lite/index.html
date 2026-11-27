@@ -1,0 +1,2061 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hatzfarm Lite — Hatz AI</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:#0C0B10;color:#ecebf3}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none}
+#garden{position:relative;width:100%;height:100%;touch-action:manipulation}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.hud{position:absolute;left:18px;top:16px;pointer-events:none}.title{font-size:10px;letter-spacing:.2em;color:#9a97ab;margin-bottom:7px}.tokens{font-size:18px;color:#d9a23a;font-weight:800}.hint{font-size:10px;color:#9a97ab;margin-top:8px;max-width:85vw;line-height:1.6}.tag{position:absolute;right:12px;bottom:10px;font-size:10px;color:#777186;letter-spacing:.1em;pointer-events:none}.tag span{color:#d9a23a}.mute{position:absolute;right:12px;bottom:30px;font:inherit;font-size:10px;letter-spacing:.1em;color:#9a97ab;background:#0C0B10aa;border:1px solid #2a2833;border-radius:4px;padding:4px 7px;cursor:pointer}
+@media(max-height:360px){.hud{top:8px;left:12px}.title{display:none}.hint{font-size:8px;margin-top:3px}.tokens{font-size:14px}.tag{font-size:8px;bottom:6px}}
+</style></head><body>
+<main id="garden" aria-label="Hatzfarm Lite">
+<canvas id="soil" aria-hidden="true"></canvas><canvas id="plants" aria-hidden="true"></canvas><canvas id="fx" aria-hidden="true"></canvas><canvas id="ui" aria-hidden="true"></canvas>
+<div class="hud"><div class="title">HATZFARM</div><div class="tokens" id="tokens" aria-live="polite">0 COMPUTE</div><div class="hint">plant · tend · harvest · sell at the honor box</div></div>
+<button class="mute" id="mute" type="button" aria-pressed="false">SOUND ON</button>
+<div class="tag">POWERED BY HATZ<span>.</span>AI</div>
+</main>
+<script>
+// ---- lod.js ----
+/* Hatzfarm — LOD tiers + DPR/battery (Milestone 8a; PLAN §8 "Rendering architecture").
+ *
+ * Standalone, dependency-free module. Load BEFORE the game script:
+ *   <script src="lod.js"><\/script>
+ *
+ * Three auto tiers (PLAN: visibility + window size + no-input timer):
+ *   active     60 fps, 40 motes, glow on mature plants + FX, fireflies on
+ *   idle       30 fps (caller skips alternate rAF), 12 motes, glow on events
+ *              only, fireflies ≤ 4
+ *   background 4 fps heartbeat (caller ticks logic + renders once per beat),
+ *              0 motes, no glow
+ *
+ * NO-FAIL: LOD only gates RENDERING. Logic always runs on real elapsed time
+ * (callers accumulate dt across skipped frames), so nothing dies and no
+ * stage ever regresses at any tier — the garden keeps living.
+ *
+ * PUBLIC API (frozen global `LOD`):
+ *   tier()  → 'active' | 'idle' | 'background'. Recomputed on every call
+ *             from live inputs: document.visibilityState === 'hidden' →
+ *             background; no pointer/key/wheel input for idleMs (60 s) or
+ *             min(innerWidth, innerHeight) < smallPx (640) → idle.
+ *   caps()  → { fps, motes, glow, fireflies } for the current tier.
+ *   dpr()   → devicePixelRatio capped at DPR_CAP (2) — the retina/battery budget.
+ *   attach(opts?) → wires passive input listeners that reset the no-input
+ *             timer and, when opts.heartbeat is given, a 250 ms interval
+ *             that calls it only while the tab is hidden (the 4 fps
+ *             heartbeat; it self-no-ops when visible). opts.idleMs and
+ *             opts.smallPx override the thresholds (harness / tuning).
+ *   TIERS   → frozen per-tier caps table. DPR_CAP → 2.
+ *
+ * This module owns no clock and no canvas: every animation phase stays on
+ * the caller's single `t` clock, so throttling never desyncs anything.
+ */
+(function (global) {
+  'use strict';
+  const DPR_CAP = 2, NO_INPUT_MS = 60000, SMALL_PX = 640, HEARTBEAT_MS = 250;
+  const TIERS = Object.freeze({
+    active: Object.freeze({ fps: 60, motes: 40, glow: true, fireflies: 10 }),
+    idle: Object.freeze({ fps: 30, motes: 12, glow: false, fireflies: 4 }),
+    background: Object.freeze({ fps: 4, motes: 0, glow: false, fireflies: 0 })
+  });
+  let lastInput = Date.now(), idleMs = NO_INPUT_MS, smallPx = SMALL_PX, hbTimer = 0;
+
+  function compute() {
+    const doc = global.document;
+    if (doc && doc.visibilityState === 'hidden') return 'background';
+    if (Date.now() - lastInput >= idleMs) return 'idle';
+    const w = +global.innerWidth, h = +global.innerHeight;
+    if (Number.isFinite(w) && Number.isFinite(h) && Math.min(w, h) < smallPx) return 'idle';
+    return 'active';
+  }
+  function tier() { return compute(); }
+  function caps() { return TIERS[compute()]; }
+  function dpr() { return Math.min(+global.devicePixelRatio || 1, DPR_CAP); }
+  function noteInput() { lastInput = Date.now(); }
+  function attach(opts) {
+    opts = opts || {};
+    if (Number.isFinite(opts.idleMs)) idleMs = Math.max(0, opts.idleMs);
+    if (Number.isFinite(opts.smallPx)) smallPx = Math.max(0, opts.smallPx);
+    for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel'])
+      if (global.addEventListener) global.addEventListener(ev, noteInput, { passive: true });
+    if (opts.heartbeat && !hbTimer && global.setInterval)
+      hbTimer = global.setInterval(() => { if (compute() === 'background') opts.heartbeat(); }, HEARTBEAT_MS);
+    return api;
+  }
+  const api = Object.freeze({ tier, caps, dpr, attach, TIERS, DPR_CAP });
+  global.LOD = api;
+  return api;
+})(typeof window === 'undefined' ? globalThis : window);
+
+</script>
+<script>
+// ---- lore.js ----
+/* Hatzfarm — origin-story lore card (PLAN.md §1 "Origin (2037)").
+ *
+ * Standalone module. Sets ONE frozen global: `Lore`.
+ *   <script src="lore.js"><\/script>   (after explore.js)
+ * Works in the browser and in node (`vm` / `require`), same pattern as seasons.js.
+ * Presentation only: a DOM overlay with four beats of canon text. No save-format
+ * fields. The only persistence is the localStorage flag LORE_KEY, a separate key.
+ *
+ * PUBLIC API (frozen global `Lore`):
+ *   attach({hasSave?, showStatus?, titleEl?, host?}) -> void
+ *     Call once at startup. Binds the HUD title (click / Enter = replay). On a
+ *     first load (no save and no seen-flag) the card opens by itself. Garbage
+ *     args fall back to safe defaults; attach never throws.
+ *   show() -> boolean    opens the card (replayable). No-op while already open.
+ *   dismiss() -> void    closes the card and sets the seen-flag (if it was open).
+ *   isOpen() -> boolean
+ *   isFirstRun() -> boolean  true from a first-load auto-open until dismissed;
+ *     index.html skips the season boot line while this is true.
+ *   BEATS -> frozen canon beats; joined with single spaces they equal the canon.
+ */
+(function (global) {
+  'use strict';
+  const LORE_KEY = 'hatzfarm.loreSeen';
+  const SAVE_KEY = 'hatzfarm.lite.save';
+  const WELCOME = 'welcome to the farm · nature is healing';
+  const MOTES = 12;
+  const BEATS = Object.freeze([
+    'the year is 2037, during the great 2027 outage the least accessible development staff at Anthropic and MRNA ran into each other at a comic book store, got to talking',
+    'and by 2030 we had plants that generate compute.',
+    '7 years later, cyber horticulturalization is destroying society',
+    'so everybody stays home and gardens LLM\'s - nature is healing',
+  ]);
+  const CSS = ''
+    + '.loreCard{position:absolute;inset:0;z-index:30;background:#0c0b10ee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;cursor:pointer;overflow:hidden;pointer-events:auto;user-select:none}'
+    + '.loreCard[hidden]{display:none}'
+    + '.loreCard:focus{outline:none}'
+    + '.loreMote{position:absolute;width:3px;height:3px;border-radius:50%;background:#d9a23a;opacity:0;animation:loreDrift 16s linear infinite;pointer-events:none}'
+    + '@keyframes loreDrift{0%{transform:translateY(0);opacity:0}25%{opacity:.45}100%{transform:translateY(-70px);opacity:0}}'
+    + '.loreEye{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.2em;color:#9a97ab;text-transform:uppercase}'
+    + '.loreTitle{font:400 25px Georgia,serif;color:#f0e6d7;margin:0}'
+    + '.loreRule{width:48px;height:2px;background:#d9a23a}'
+    + '.loreBeat{font:400 18px/1.6 Georgia,serif;color:#ecebf3;max-width:min(620px,88vw);min-height:5.5em;margin:0}'
+    + '.loreHint{font:10px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:#777186;letter-spacing:.1em}'
+    + '.loreSkip{background:none;border:1px solid #302638;color:#9a97ab;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;padding:4px 10px;border-radius:3px;cursor:pointer}'
+    + '.loreSkip:hover{color:#ecebf3;border-color:#d9a23a}'
+    + '@media (prefers-reduced-motion:reduce){.loreMote{animation:none;display:none}}';
+
+  const doc = () => global.document || null;
+  const hasSaveDefault = () => { try { const s = global.localStorage; return !!(s && s.getItem(SAVE_KEY)); } catch (e) { return false; } };
+  const seen = () => { try { const s = global.localStorage; return !!(s && s.getItem(LORE_KEY) === '1'); } catch (e) { return false; } };
+  const markSeen = () => { try { const s = global.localStorage; if (s) s.setItem(LORE_KEY, '1'); } catch (e) { /* storage unavailable: the card simply returns next load */ } };
+
+  let hasSave = hasSaveDefault;
+  let showStatus = () => {};
+  let host = null;
+  let root = null, beatEl = null, countEl = null, skipBtn = null, styled = false;
+  let beat = 0, open = false, firstRun = false, keyBound = false, boundTitle = null;
+
+  function el(tag, cls, text) {
+    const n = doc().createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function injectStyle() {
+    const d = doc();
+    if (styled || !d || !d.head) return;
+    styled = true;
+    const s = d.createElement('style');
+    s.textContent = CSS;
+    d.head.appendChild(s);
+  }
+
+  function render() {
+    beatEl.textContent = BEATS[beat];
+    countEl.textContent = (beat + 1) + ' / ' + BEATS.length + ' · click or press any key to continue';
+  }
+
+  function build() {
+    if (root) return root;
+    const d = doc();
+    if (!d || !d.createElement) return null;
+    injectStyle();
+    const target = host || d.getElementById('garden') || d.body;
+    if (!target || !target.appendChild) return null;
+    const card = el('div', 'loreCard');
+    card.id = 'loreCard';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', 'the origin story');
+    card.tabIndex = 0;
+    for (let i = 0; i < MOTES; i++) {
+      const m = el('div', 'loreMote');
+      m.style.left = ((i * 37) % 100) + '%';
+      m.style.top = (40 + ((i * 23) % 60)) + '%';
+      m.style.animationDelay = (-i * 1.3) + 's';
+      card.appendChild(m);
+    }
+    card.appendChild(el('div', 'loreEye', 'the origin story · 2037'));
+    card.appendChild(el('h2', 'loreTitle', 'Hatzfarm'));
+    card.appendChild(el('div', 'loreRule'));
+    beatEl = el('p', 'loreBeat', '');
+    countEl = el('div', 'loreHint', '');
+    skipBtn = el('button', 'loreSkip', 'skip · esc');
+    skipBtn.type = 'button';
+    skipBtn.addEventListener('click', e => { if (e && e.stopPropagation) e.stopPropagation(); dismiss(); });
+    card.appendChild(beatEl);
+    card.appendChild(countEl);
+    card.appendChild(skipBtn);
+    card.addEventListener('click', advance);
+    target.appendChild(card);
+    root = card;
+    return root;
+  }
+
+  function advance() {
+    if (!open) return;
+    if (beat < BEATS.length - 1) { beat++; render(); } else dismiss();
+  }
+
+  function show() {
+    try {
+      if (open) return true;
+      if (!build()) return false;
+      beat = 0;
+      render();
+      root.hidden = false;
+      open = true;
+      if (root.focus) root.focus();
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function dismiss() {
+    try {
+      if (!open) return;
+      open = false;
+      if (root) root.hidden = true;
+      markSeen();
+      if (firstRun) { firstRun = false; showStatus(WELCOME); }
+    } catch (e) { /* never throw from the overlay */ }
+  }
+
+  function onKey(e) {
+    try {
+      if (!open) return;
+      if (e && e.target && e.target === skipBtn) return;
+      if (e && e.key === 'Escape') { dismiss(); return; }
+      advance();
+    } catch (err) { /* never throw from the overlay */ }
+  }
+
+  function bindTitle(t) {
+    t.setAttribute('role', 'button');
+    t.setAttribute('tabindex', '0');
+    t.setAttribute('aria-label', 'show the origin story');
+    t.style.cursor = 'pointer';
+    t.style.pointerEvents = 'auto';
+    t.addEventListener('click', () => show());
+    t.addEventListener('keydown', e => { if (e && (e.key === 'Enter' || e.key === ' ')) { if (e.preventDefault) e.preventDefault(); show(); } });
+    boundTitle = t;
+  }
+
+  function attach(o) {
+    try {
+      const cfg = o && typeof o === 'object' ? o : {};
+      if (typeof cfg.hasSave === 'function') hasSave = cfg.hasSave;
+      if (typeof cfg.showStatus === 'function') showStatus = cfg.showStatus;
+      if (cfg.host && typeof cfg.host.appendChild === 'function') host = cfg.host;
+      const d = doc();
+      if (d && d.querySelector) {
+        const title = cfg.titleEl && typeof cfg.titleEl.addEventListener === 'function' ? cfg.titleEl : d.querySelector('.hud .title');
+        if (title && title !== boundTitle) bindTitle(title);
+      }
+      if (d && !keyBound && d.addEventListener) { d.addEventListener('keydown', onKey); keyBound = true; }
+      let saved = false;
+      try { saved = !!hasSave(); } catch (e) { saved = false; }
+      if (!seen() && !saved) firstRun = show();
+    } catch (e) { /* attach is best-effort: the game runs without the card */ }
+  }
+
+  const Lore = Object.freeze({
+    attach,
+    show,
+    dismiss,
+    isOpen: () => open,
+    isFirstRun: () => firstRun,
+    BEATS,
+  });
+
+  global.Lore = Lore;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Lore;
+})(typeof window === 'undefined' ? globalThis : window);
+
+</script>
+<script>
+// ---- crops.js ----
+/* Hatzfarm Lite — crop table (Milestone L1; PLAN-LITE.md §2, §4, §5).
+ *
+ * Standalone, dependency-free. Sets ONE frozen global: `Crops`.
+ *   <script src="crops.js"><\/script>   (before garden.js)
+ * Works in the browser and in node: attaches to globalThis and to module.exports.
+ *
+ * CROPS: key → {key, name, family, color, growMs, answers:{min,max}, pricePerAnswer, silhouette}.
+ *   answers.min..max is a uniform integer roll per cycle (Temperature only; others fixed at 3).
+ *   pricePerAnswer is compute per answer at the honor box (Economy is not part of L1).
+ * PROMPT_CARDS: optional card → {rate, yield}; both multipliers, bounded by I5 in garden.js.
+ * RINGS: plot ring 3/4/5 → cost in compute. Start ring is 2 (free).
+ * HEALING: lifetime-harvest thresholds for backdrop stages 1..4 (0 = Cracked).
+ */
+(function (global) {
+  'use strict';
+  const crop = (key, name, family, color, growMs, answers, pricePerAnswer, silhouette) =>
+    [key, Object.freeze({ key, name, family, color, growMs, answers: Object.freeze(answers), pricePerAnswer, silhouette })];
+
+  const CROPS = Object.freeze(Object.fromEntries([
+    crop('AUTOCOMPLETE', 'Autocomplete', 'fast, cheap', '#d9b36a', 40000, { min: 3, max: 3 }, 4, 'potato'),
+    crop('TEMPERATURE', 'Temperature', 'variable', '#c8453a', 36000, { min: 1, max: 3 }, 6, 'chili'),
+    crop('EMBEDDING', 'Embedding', 'quiet, dense', '#8f7ad6', 48000, { min: 3, max: 3 }, 7, 'lavender'),
+    crop('FOUNDATION', 'Foundation', 'big, slow', '#6aa86a', 50000, { min: 3, max: 3 }, 9, 'squash'),
+  ]));
+  const CROP_KEYS = Object.freeze(Object.keys(CROPS));
+
+  const PROMPT_CARDS = Object.freeze({
+    ELI5: Object.freeze({ key: 'ELI5', rate: 1.20, yield: 0.85 }),
+    CONCISE: Object.freeze({ key: 'CONCISE', rate: 0.88, yield: 1.15 }),
+    STEP: Object.freeze({ key: 'STEP', rate: 0.80, yield: 1.25 }),
+  });
+
+  const RINGS = Object.freeze([
+    Object.freeze({ size: 3, cost: 150 }),
+    Object.freeze({ size: 4, cost: 600 }),
+    Object.freeze({ size: 5, cost: 1800 }),
+  ]);
+
+  const HEALING = Object.freeze([
+    Object.freeze({ harvests: 5, stage: 1 }),
+    Object.freeze({ harvests: 25, stage: 2 }),
+    Object.freeze({ harvests: 70, stage: 3 }),
+    Object.freeze({ harvests: 150, stage: 4 }),
+  ]);
+  const HEALING_NAMES = Object.freeze(['Cracked', 'Turned', 'Seeded', 'Overgrown', 'Healed']);
+
+  const Crops = Object.freeze({ CROPS, CROP_KEYS, PROMPT_CARDS, RINGS, HEALING, HEALING_NAMES });
+  global.Crops = Crops;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Crops;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- graduation.js ----
+/* Hatzfarm Lite — graduation beat (BS-3; games/PLAN-BIG-SWING.md §3g; NOTES.md §1–§2).
+ *
+ * Standalone module. Sets ONE frozen global: `Graduation`.
+ *   <script src="crops.js"><\/script>  (before this file)
+ *   <script src="graduation.js"><\/script>
+ * Works in the browser and in node: attaches to globalThis and to module.exports.
+ * Presentation only: the Gardner's note at the gate, then THE WINDOWSILL YEARS card.
+ * No save-format fields. The only persistence is two localStorage flags:
+ *   GRAD_KEY ('hatzfarm.graduated') is set when the beat fires (derived, fire once);
+ *   WINDOWSILL_KEY ('hatzfarm.windowsillSeen') is set when the Windowsill card closes.
+ *
+ * PUBLIC API (frozen global `Graduation`):
+ *   attach({host?, hudEl?}) -> void   Call once at startup. Adds the HUD replay link
+ *     (visible once graduated). Garbage args fall back to safe defaults; never throws.
+ *   check(state) -> boolean   Call from the update loop. Fires the beat once when the
+ *     grid is at max ring (5×5) AND lifetimeHarvests >= 150 (Healed). True on the
+ *     call that fires. If storage is unavailable it does not fire this session.
+ *   showWindowsill() -> boolean   Replays the card (no-op while a card is open).
+ *   isOpen() -> boolean
+ *   NOTE, WINDOWSILL: frozen canon copy.
+ */
+(function (global) {
+  'use strict';
+  const Crops = global.Crops || (typeof require === 'function' ? require('./crops.js') : undefined);
+  const GRAD_KEY = 'hatzfarm.graduated';
+  const WINDOWSILL_KEY = 'hatzfarm.windowsillSeen';
+  const GRAD_RING = Crops.RINGS[Crops.RINGS.length - 1].size;
+  const GRAD_HARVESTS = Crops.HEALING[Crops.HEALING.length - 1].harvests;
+  const NOTE = Object.freeze({
+    title: 'a note from the gardner',
+    body: 'The gate\'s open. Your lot was the front garden all along — there\'s a Flower Garden through here, and a Glasshouse, and a Food Forest, and every one of them is a way of talking about the same thing. Your compute will keep, the healed ground will carry over, and the map unrolls from here. I\'ll be along. I have opinions about what to plant next to what.',
+    metaphor: 'A migration is not a reset. The old data carries forward into the new schema, and the first thing the new system does is read what the old one grew.',
+  });
+  const WINDOWSILL = Object.freeze({
+    title: 'THE WINDOWSILL YEARS',
+    beats: Object.freeze([
+      'Spring 2031. The first seed packets that generate compute went out by mail, forty cents each. The companies that rented compute by the hour called it a novelty. Somebody\'s grandmother ran her month\'s errands off a spider plant.',
+      'By June, the windowsill was the data center. Nobody announced it. A kettle\'s worth of water, a south-facing sill, and the old gatekeeping stopped applying.',
+      'Quiet quitting had been going for years. That summer it stopped being quiet. People kept their desks and stopped needing them. Somebody asked why they were commuting to rent what grew in a pot.',
+      'Word spread the way a good tomato does. Nobody needs a job or money, just houseplants. It was on a fence by Monday and in every kitchen by Friday.',
+      'The rent-keepers held a long meeting. The rent had nothing left to collect. Nobody was forced out. The meter kept running and nobody was on the other end of it.',
+      'Autumn 2032. The big firms did not fall so much as get outgrown. The lobbies turned into greenhouses, the server floors into seedbeds. Most of the staff stayed on. They just changed what they watered.',
+      'The government sends out money like it\'s going out of style. And it is, the banks are the only digital infrastructure still struggling to run on metal. As the landscapers retire, the kudzu is drawn to the heat — it\'s only a matter of time.',
+      'Botanists were suddenly the most sought-after people alive. They had spent careers measuring how traits show up in plants, which is the same math as how a model behaves. Phenotype analysis turned out to be the bridge between botany and machine learning.',
+      'Horticulturalists were hired by the hundred, and then the thousand. A woman who had pruned roses for forty years was asked to review a model. She said the leaves looked fine and the roots looked crowded. She was right.',
+      'By 2034 nobody could remember the last time anyone paid for compute. It was like paying for a sunrise. Everyone gardened. That was the problem, but it was a few years off yet.',
+      'Only one company was ready to teach the people to fish in this newly riverine world. Hatz. And so our gardens are Spaces, and we all wear so many hats, maybe too many.',
+    ]),
+  });
+  const CSS = ''
+    + '.gradCard{position:absolute;inset:0;z-index:31;background:#0c0b10ee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;cursor:pointer;overflow:hidden;pointer-events:auto;user-select:none}'
+    + '.gradCard[hidden]{display:none}'
+    + '.gradCard:focus{outline:none}'
+    + '.gradTitle{font:400 25px Georgia,serif;color:#f0e6d7;margin:0}'
+    + '.gradRule{width:48px;height:2px;background:#d9a23a}'
+    + '.gradBody{font:400 18px/1.6 Georgia,serif;color:#ecebf3;max-width:min(620px,88vw);margin:0}'
+    + '.gradMeta{font:italic 14px/1.6 Georgia,serif;color:#9a97ab;max-width:min(620px,88vw);margin:0}'
+    + '.gradHint{font:10px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:#777186;letter-spacing:.1em}'
+    + '.gradSkip{background:none;border:1px solid #302638;color:#9a97ab;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;padding:4px 10px;border-radius:3px;cursor:pointer}'
+    + '.gradSkip:hover{color:#ecebf3;border-color:#d9a23a}'
+    + '.gradGate{display:none;background:#d9a23a;border:0;color:#0c0b10;font:600 12px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.2em;padding:10px 18px;border-radius:3px;cursor:pointer}'
+    + '.gradGate:hover{background:#f0c36a}'
+    + '.gradLink{display:none;pointer-events:auto;background:none;border:0;padding:0;margin-top:8px;color:#9a97ab;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.2em;cursor:pointer}'
+    + '.gradLink:hover{color:#d9a23a}';
+
+  const doc = () => global.document || null;
+  const flag = key => { try { const s = global.localStorage; return !!(s && s.getItem(key) === '1'); } catch (e) { return false; } };
+  const setFlag = key => { try { const s = global.localStorage; if (!s) return false; s.setItem(key, '1'); return true; } catch (e) { return false; } };
+  const clearFlag = key => { try { const s = global.localStorage; if (s) s.removeItem(key); } catch (e) { /* storage unavailable */ } };
+  const busy = () => { const L = global.Lore; try { return !!(L && typeof L.isOpen === 'function' && L.isOpen()); } catch (e) { return false; } };
+  const qualifies = s => !!s && typeof s === 'object' && s.ring === GRAD_RING
+    && Array.isArray(s.plots) && s.plots.length === GRAD_RING * GRAD_RING
+    && typeof s.lifetimeHarvests === 'number' && s.lifetimeHarvests >= GRAD_HARVESTS;
+
+  let host = null, link = null, root = null, titleEl = null, ruleEl = null, bodyEl = null, metaEl = null, hintEl = null, skipEl = null, gateEl = null;
+  let styled = false, keyBound = false, open = false, kind = null, beat = 0;
+
+  function el(tag, cls, text) {
+    const n = doc().createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function injectStyle() {
+    const d = doc();
+    if (styled || !d || !d.head) return;
+    styled = true;
+    const s = d.createElement('style');
+    s.textContent = CSS;
+    d.head.appendChild(s);
+  }
+
+  function build() {
+    if (root) return root;
+    const d = doc();
+    if (!d || !d.createElement) return null;
+    injectStyle();
+    const target = host || d.getElementById('garden') || d.body;
+    if (!target || !target.appendChild) return null;
+    const card = el('div', 'gradCard');
+    card.id = 'gradCard';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.tabIndex = 0;
+    titleEl = el('h2', 'gradTitle', '');
+    ruleEl = el('div', 'gradRule');
+    bodyEl = el('p', 'gradBody', '');
+    metaEl = el('p', 'gradMeta', '');
+    hintEl = el('div', 'gradHint', '');
+    skipEl = el('button', 'gradSkip', 'skip · esc');
+    skipEl.type = 'button';
+    skipEl.addEventListener('click', e => { if (e && e.stopPropagation) e.stopPropagation(); dismiss(); });
+    gateEl = el('button', 'gradGate', 'THROUGH THE GATE');
+    gateEl.type = 'button';
+    gateEl.addEventListener('click', e => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      let r = null;
+      try { if (global.Bridge) r = global.Bridge.run(); } catch (err) { /* navigation is best-effort */ }
+      if (!r || r.reachable === false) standalone(r);
+    });
+    card.append(titleEl, ruleEl, bodyEl, metaEl, hintEl, gateEl, skipEl);
+    card.addEventListener('click', advance);
+    target.appendChild(card);
+    root = card;
+    return root;
+  }
+
+  // Standalone copy (or no Bridge): no main game beside this file. Keep the card up
+  // and say where the save went instead of navigating into nothing.
+  function standalone(r) {
+    try {
+      if (!open || kind !== 'note') return;
+      gateEl.style.display = 'none';
+      const saved = !!r && (r.reason === 'converted' || r.reason === 'v3Exists');
+      metaEl.style.display = 'block';
+      metaEl.textContent = saved
+        ? 'Your garden is packed for the trip. This copy of Hatzfarm Lite is standalone, so the gate has nowhere to lead from here — open the full Hatzfarm in this same browser and it will pick up where you left off.'
+        : 'This copy of Hatzfarm Lite is standalone, so the gate has nowhere to lead from here. Open the full Hatzfarm in this same browser to keep going.';
+      hintEl.textContent = 'click or press any key to continue';
+    } catch (e) { /* never throw from the overlay */ }
+  }
+
+  function paint() {
+    if (kind === 'note') {
+      titleEl.textContent = NOTE.title;
+      bodyEl.textContent = NOTE.body;
+      metaEl.style.display = 'block';
+      metaEl.textContent = 'In other words: ' + NOTE.metaphor;
+      hintEl.textContent = 'click or press any key to continue';
+      gateEl.style.display = 'inline-block';
+    } else {
+      titleEl.textContent = WINDOWSILL.title;
+      bodyEl.textContent = WINDOWSILL.beats[beat];
+      metaEl.style.display = 'none';
+      metaEl.textContent = '';
+      gateEl.style.display = 'none';
+      hintEl.textContent = (beat + 1) + ' / ' + WINDOWSILL.beats.length + ' · click or press any key to continue';
+    }
+  }
+
+  function view(k) {
+    if (!build()) return false;
+    kind = k;
+    beat = 0;
+    paint();
+    root.hidden = false;
+    open = true;
+    if (root.focus) root.focus();
+    return true;
+  }
+
+  function advance() {
+    if (!open) return;
+    if (kind === 'windowsill' && beat < WINDOWSILL.beats.length - 1) { beat++; paint(); } else dismiss();
+  }
+
+  function dismiss() {
+    try {
+      if (!open) return;
+      const was = kind;
+      open = false;
+      kind = null;
+      if (root) root.hidden = true;
+      if (was === 'note') { if (!flag(WINDOWSILL_KEY)) view('windowsill'); }
+      else setFlag(WINDOWSILL_KEY);
+    } catch (e) { /* never throw from the overlay */ }
+  }
+
+  function onKey(e) {
+    try {
+      if (!open) return;
+      if (e && e.target && (e.target === skipEl || e.target === gateEl)) return;
+      if (e && e.key === 'Escape') { dismiss(); return; }
+      advance();
+    } catch (err) { /* never throw from the overlay */ }
+  }
+
+  function refreshLink() {
+    if (link) link.style.display = flag(GRAD_KEY) ? 'block' : 'none';
+  }
+
+  function attach(o) {
+    try {
+      const cfg = o && typeof o === 'object' ? o : {};
+      if (cfg.host && typeof cfg.host.appendChild === 'function') host = cfg.host;
+      const d = doc();
+      if (d && d.createElement && !link && cfg.hudEl && typeof cfg.hudEl.appendChild === 'function') {
+        link = el('button', 'gradLink', 'THE WINDOWSILL YEARS ›');
+        link.type = 'button';
+        link.addEventListener('click', () => showWindowsill());
+        cfg.hudEl.appendChild(link);
+      }
+      if (d && d.addEventListener && !keyBound) { d.addEventListener('keydown', onKey); keyBound = true; }
+      refreshLink();
+    } catch (e) { /* attach is best-effort */ }
+  }
+
+  function check(state) {
+    try {
+      if (open || busy() || !qualifies(state) || flag(GRAD_KEY)) return false;
+      if (!setFlag(GRAD_KEY)) return false;
+      if (!view('note')) { clearFlag(GRAD_KEY); return false; }
+      refreshLink();
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function showWindowsill() {
+    try {
+      if (open || busy()) return false;
+      return view('windowsill');
+    } catch (e) { return false; }
+  }
+
+  const Graduation = Object.freeze({
+    attach,
+    check,
+    showWindowsill,
+    isOpen: () => open,
+    NOTE,
+    WINDOWSILL,
+  });
+
+  global.Graduation = Graduation;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Graduation;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- bridge.js ----
+/* Hatzfarm Lite — reverse save bridge (BS-2; games/PLAN-BIG-SWING.md §1, §4, §6).
+ *
+ * Standalone module. Sets ONE frozen global: `Bridge`.
+ *   <script src="bridge.js"><\/script>   (after graduation.js)
+ * Works in the browser and in node: attaches to globalThis and to module.exports.
+ *
+ * One-way, additive-only. Reads 'hatzfarm.lite.save'; never writes it. Writes a v3
+ * 'spacesgarden.save' only when ALL hold: the 'hatzfarm.graduated' flag is set, the
+ * Lite state qualifies (5×5 ring, >=150 harvests), and no v3 save exists yet.
+ * Then navigates to the main game. Every other path navigates with no write.
+ *
+ * Mapping (Option B standard, PLAN-BIG-SWING §6 #1):
+ *   compute → tokens: round(compute / 2.5), capped at 200.
+ *   Flower Garden (space 0) lands at Ferns: stage 4, nurture 5000 (succession.js STAGES[4]).
+ *   Healed plots → anchor: 25 plots × 0.04 = +1.0 layers.treeHeight.
+ *   Glasshouse (1) and Food Forest (2) start at Fallow Plot: stage 0, nurture 0.
+ *
+ * PUBLIC API (frozen global `Bridge`):
+ *   preview(liteState) -> {computeIn, tokens, capped, healedPlots, flowerGarden, v3} | null
+ *     The mapping run() would apply. Pure: reads and writes nothing. null if not qualifying.
+ *   run(opts?) -> {wrote, reason, target, reachable}
+ *     opts.store (default localStorage), opts.now, opts.nav(url) (default location.href),
+ *     opts.href (default location.href) — the page URL the target is resolved against.
+ *     reason: converted | v3Exists | notGraduated | freshStart | error. Never throws.
+ *     reachable false (target null) = standalone copy: the save is still written, but
+ *     there is no main game beside us, so run() does not navigate.
+ *   resolveTarget(href?) -> string | null
+ *     Relative URL of the main game from the page at href. In the repo layout:
+ *     games/hatzfarm-lite/index.html → '../hatzfarm/dist/hatzfarm/index.html';
+ *     games/hatzfarm-lite/dist/hatzfarm-lite.html → TARGET ('../../hatzfarm/…').
+ *     Anything else (a shared standalone file) → null. No href at all → TARGET.
+ */
+(function (global) {
+  'use strict';
+  const LITE_KEY = 'hatzfarm.lite.save';
+  const V3_KEY = 'spacesgarden.save';
+  const GRAD_KEY = 'hatzfarm.graduated';
+  const TARGET = '../../hatzfarm/dist/hatzfarm/index.html';
+  const SRC_TARGET = '../hatzfarm/dist/hatzfarm/index.html';
+  const LITE_VERSION = 1;
+  const V3_VERSION = 3;
+  const TOKEN_DIVISOR = 2.5;
+  const TOKEN_CAP = 200;
+  const GRAD_RING = 5;
+  const GRAD_HARVESTS = 150;
+  const TREE_PER_PLOT = 0.04;
+  const FERNS_STAGE = 4;
+  const FERNS_NURTURE = 5000;
+  const KINDS = Object.freeze(['sales', 'dev', 'ops']);
+  const SPACE_NAMES = Object.freeze(['The Flower Garden', 'The Glasshouse', 'The Food Forest']);
+  const LINEAGES = Object.freeze(['Anthropic', 'OpenAI', 'Open-weight']);
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+  function defaultStore() {
+    try { return global.localStorage || null; } catch (e) { return null; }
+  }
+
+  function validLite(s) {
+    return isObj(s) && s.version === LITE_VERSION
+      && Number.isFinite(s.compute) && s.compute >= 0
+      && Number.isFinite(s.createdAt)
+      && Number.isFinite(s.lifetimeHarvests) && s.lifetimeHarvests >= GRAD_HARVESTS
+      && s.ring === GRAD_RING && Array.isArray(s.plots) && s.plots.length === GRAD_RING * GRAD_RING;
+  }
+
+  function emptyLayers() {
+    return { rockPlaced: 0, lichenCrust: 0, mossReach: 0, fernCount: 0, treeHeight: 0, canopyRadius: 0, vineStrands: 0, bromeliadCups: 0, butterflyArrival: 0, aurora: 0 };
+  }
+
+  function space(id, now, stage, nurture, layers) {
+    return {
+      id, kind: KINDS[id], name: SPACE_NAMES[id], lineage: LINEAGES[id],
+      stage, nurture, layers, blooms: [], butterflies: [],
+      nextButterflyId: 1, butterflyClock: 0, createdAt: now, lastTendAt: now,
+      stand: id === 0 ? { unlocked: false, bouquets: [], sold: 0, revenue: 0 } : null,
+    };
+  }
+
+  // Lite state → v3 object. Shape matches hatzfarm index.html save() and restore().
+  function toV3(state, now) {
+    const tokens = Math.min(TOKEN_CAP, Math.round(state.compute / TOKEN_DIVISOR));
+    const healedPlots = Math.min(GRAD_RING * GRAD_RING, state.plots.length);
+    const treeHeight = Math.min(1, healedPlots * TREE_PER_PLOT);
+    const flower = emptyLayers();
+    flower.treeHeight = treeHeight;
+    const createdAt = Number.isFinite(state.createdAt) ? state.createdAt : now;
+    return {
+      version: V3_VERSION,
+      spaces: [
+        space(0, now, FERNS_STAGE, FERNS_NURTURE, flower),
+        space(1, now, 0, 0, emptyLayers()),
+        space(2, now, 0, 0, emptyLayers()),
+      ],
+      tokens,
+      createdAt,
+      savedAt: now,
+      deerPaths: [],
+      fauna: [],
+      pests: [],
+      migration: null,
+    };
+  }
+
+  function preview(state) {
+    if (!validLite(state)) return null;
+    const now = Date.now();
+    const v3 = toV3(state, now);
+    return {
+      computeIn: state.compute,
+      tokens: v3.tokens,
+      capped: Math.round(state.compute / TOKEN_DIVISOR) > TOKEN_CAP,
+      healedPlots: Math.min(GRAD_RING * GRAD_RING, state.plots.length),
+      flowerGarden: { stage: v3.spaces[0].stage, nurture: v3.spaces[0].nurture, treeHeight: v3.spaces[0].layers.treeHeight },
+      v3,
+    };
+  }
+
+  function bridgeInto(store, now) {
+    if (store.getItem(GRAD_KEY) !== '1') return 'notGraduated';
+    if (store.getItem(V3_KEY) !== null) return 'v3Exists';
+    let state = null;
+    const raw = store.getItem(LITE_KEY);
+    if (raw !== null && raw !== undefined) {
+      try { state = JSON.parse(raw); } catch (e) { state = null; }
+    }
+    if (!validLite(state)) return 'freshStart';
+    const v3 = toV3(state, now);
+    if (store.getItem(V3_KEY) !== null) return 'v3Exists';
+    store.setItem(V3_KEY, JSON.stringify(v3));
+    return 'converted';
+  }
+
+  function currentHref() {
+    try { return global.location && typeof global.location.href === 'string' ? global.location.href : null; } catch (e) { return null; }
+  }
+
+  function resolveTarget(href) {
+    if (typeof href !== 'string' || !href) return TARGET;
+    let path = href;
+    try { path = new URL(href).pathname; } catch (e) { path = href.split(/[?#]/)[0]; }
+    try { path = decodeURIComponent(path); } catch (e) { /* keep raw */ }
+    path = path.replace(/\\/g, '/');
+    if (/\/hatzfarm-lite\/dist\/hatzfarm-lite\.html$/.test(path)) return TARGET;
+    if (/\/hatzfarm-lite\/(index\.html)?$/.test(path)) return SRC_TARGET;
+    return null;
+  }
+
+  function go(nav, target) {
+    if (!target) return;
+    try {
+      if (typeof nav === 'function') nav(target);
+      else if (global.location) global.location.href = target;
+    } catch (e) { /* navigation is best-effort */ }
+  }
+
+  function run(opts) {
+    const o = isObj(opts) ? opts : {};
+    let reason = 'error';
+    try {
+      const store = o.store !== undefined ? o.store : defaultStore();
+      const now = Number.isFinite(o.now) ? o.now : Date.now();
+      reason = store ? bridgeInto(store, now) : 'freshStart';
+    } catch (e) { reason = 'error'; }
+    let target = TARGET;
+    try { target = resolveTarget(typeof o.href === 'string' ? o.href : currentHref()); } catch (e) { target = null; }
+    go(o.nav, target);
+    return { wrote: reason === 'converted', reason, target, reachable: target !== null };
+  }
+
+  const Bridge = Object.freeze({ preview, run, resolveTarget, TARGET, SRC_TARGET, LITE_KEY, V3_KEY, TOKEN_CAP, TOKEN_DIVISOR });
+  global.Bridge = Bridge;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Bridge;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- garden.js ----
+/* Hatzfarm Lite — garden model (Milestone L1; PLAN-LITE.md §1, §3, §4, §5, §6).
+ *
+ * Pure model: no DOM, no localStorage, no Math.random in logic (the Temperature
+ * roll takes opts.rng; Math.random is only the default). Sets ONE frozen global:
+ * `Garden`. Needs crops.js loaded first (or required in node).
+ *
+ * STATE (persisted shape): see create(). Plots are row-major, length ring².
+ * Plot growth: progress ∈ [0,1) per cycle; a completed cycle adds the crop's
+ * yield (× card yield) to answersOwed, then resets tend and card. A plot is
+ * MATURE when floor(answersOwed) ≥ 1; harvest() moves the integer part to the
+ * basket. Growth never stops for maturity; only pests target non-mature plots.
+ *
+ * INVARIANTS (enforced here, tested in test/garden.test.mjs):
+ *   I1 healing and lifetimeHarvests never decrease
+ *   I2 progress monotone within a cycle, stored < 1
+ *   I3 pest slow ∈ [0.15, 1.0]
+ *   I4 tend once per cycle (second tend → {ok:false, reason:'alreadyTended'})
+ *   I5 card rate ∈ [0.80,1.20]×base, yield ∈ [0.85,1.25], card only if untended
+ *   I6 compute ≥ 0 after every action
+ *   I7 ring never decreases
+ *   I8 offline advance capped at 12h (live advance is uncapped)
+ */
+(function (global) {
+  'use strict';
+  const Crops = global.Crops || (typeof require === 'function' ? require('./crops.js') : undefined);
+  const { CROPS, PROMPT_CARDS, RINGS, HEALING } = Crops;
+
+  const OFFLINE_CAP_MS = 12 * 3600 * 1000;
+  const TEND_MULT = 1.25;
+  const PEST_SLOW = 0.40;
+  const PEST_FIRST_MS = 120000;
+  const PEST_GAP_MS = 240000;
+  const START_RING = 2;
+  const EPS = 1e-9;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+
+  function emptyPlot() {
+    return { crop: null, progress: 0, cycle: 0, tendedThisCycle: false, promptCard: null, answersOwed: 0, pest: null };
+  }
+
+  function create(now) {
+    const t = num(now, 0);
+    return {
+      version: 1, compute: 0, tokensImported: 0, createdAt: t, savedAt: t,
+      lifetimeHarvests: 0, healing: 0, ring: START_RING, basket: {},
+      plots: Array.from({ length: START_RING * START_RING }, emptyPlot),
+      pest: { plot: null, nextAt: PEST_FIRST_MS, activeMs: 0 },
+      migration: null,
+    };
+  }
+
+  const isMature = p => p.crop !== null && Math.floor(p.answersOwed) >= 1;
+  const isGrowing = p => p.crop !== null && !isMature(p);
+  const plotAt = (state, i) => (Number.isInteger(i) && i >= 0 && i < state.plots.length ? state.plots[i] : null);
+  const pestSlow = () => clamp(PEST_SLOW, 0.15, 1.0);
+
+  function healingFor(n) {
+    let stage = 0;
+    for (const h of HEALING) if (n >= h.harvests) stage = h.stage;
+    return stage;
+  }
+
+  // Per-ms growth multiplier: tend (1.25) and card (its rate) are mutually exclusive.
+  function multiplier(state, i) {
+    const p = state.plots[i];
+    let m = 1;
+    if (p.tendedThisCycle) m = TEND_MULT;
+    else if (p.promptCard) m = PROMPT_CARDS[p.promptCard].rate;
+    if (state.pest.plot === i) m = Math.max(m * pestSlow(), pestSlow());
+    return m;
+  }
+
+  function spawnPest(state) {
+    const i = state.plots.findIndex(isGrowing);
+    if (i < 0) return;
+    state.pest.plot = i;
+    state.plots[i].pest = 'weed';
+  }
+
+  function clearPest(state) {
+    if (state.pest.plot !== null) state.plots[state.pest.plot].pest = null;
+    state.pest.plot = null;
+    state.pest.nextAt = state.pest.activeMs + PEST_GAP_MS;
+  }
+
+  function completeCycle(p, rng) {
+    const a = CROPS[p.crop].answers;
+    const roll = a.min === a.max ? a.min : Math.min(a.max, a.min + Math.floor(rng() * (a.max - a.min + 1)));
+    p.answersOwed += roll * (p.promptCard ? PROMPT_CARDS[p.promptCard].yield : 1);
+    p.cycle += 1;
+    p.tendedThisCycle = false;
+    p.promptCard = null;
+  }
+
+  // Reused per-plot rate buffer: advance() runs every frame, so no per-call allocation.
+  // Entries are only read for planted plots, which are written earlier in the same step.
+  let rateBuf = new Float64Array(16);
+
+  // Event-stepped: each step ends at the earliest cycle completion or pest spawn,
+  // so one long call and many short calls evolve identically (dt-invariance).
+  function advance(state, dtMs, opts) {
+    const o = opts || {};
+    const rng = o.rng || Math.random;
+    const active = o.active === true;
+    let left = num(dtMs, 0);
+    if (!active) left = Math.min(left, OFFLINE_CAP_MS);
+    if (rateBuf.length < state.plots.length) rateBuf = new Float64Array(Math.max(state.plots.length, rateBuf.length * 2));
+    const rates = rateBuf;
+    rates.fill(0, 0, state.plots.length);
+    while (left > 0) {
+      const pestDue = active && state.pest.plot === null && state.plots.some(isGrowing);
+      let step = left;
+      if (pestDue) step = Math.min(step, Math.max(0, state.pest.nextAt - state.pest.activeMs));
+      state.plots.forEach((p, i) => {
+        if (p.crop === null) return;
+        rates[i] = multiplier(state, i) / CROPS[p.crop].growMs;
+        step = Math.min(step, (1 - p.progress) / rates[i]);
+      });
+      state.plots.forEach((p, i) => {
+        if (p.crop !== null) p.progress += step * rates[i];
+      });
+      if (active) state.pest.activeMs += step;
+      left -= step;
+      state.plots.forEach(p => {
+        if (p.crop !== null && p.progress >= 1 - EPS) {
+          p.progress = Math.max(0, p.progress - 1);
+          completeCycle(p, rng);
+        }
+      });
+      if (state.pest.plot !== null && isMature(state.plots[state.pest.plot])) clearPest(state);
+      if (active && state.pest.plot === null && state.pest.activeMs >= state.pest.nextAt - EPS) spawnPest(state);
+    }
+    return state;
+  }
+
+  function plant(state, i, cropKey) {
+    const p = plotAt(state, i);
+    if (!p) return { ok: false, reason: 'noPlot' };
+    if (!has(CROPS, cropKey)) return { ok: false, reason: 'noCrop' };
+    if (p.crop !== null) return { ok: false, reason: 'occupied' };
+    Object.assign(p, emptyPlot(), { crop: cropKey });
+    return { ok: true };
+  }
+
+  function tend(state, i) {
+    const p = plotAt(state, i);
+    if (!p) return { ok: false, reason: 'noPlot' };
+    if (p.crop === null) return { ok: false, reason: 'empty' };
+    if (p.tendedThisCycle) return { ok: false, reason: 'alreadyTended' };
+    if (p.promptCard) return { ok: false, reason: 'cardSet' };
+    p.tendedThisCycle = true;
+    return { ok: true };
+  }
+
+  function setCard(state, i, cardKey) {
+    const p = plotAt(state, i);
+    if (!p) return { ok: false, reason: 'noPlot' };
+    if (p.crop === null) return { ok: false, reason: 'empty' };
+    if (!has(PROMPT_CARDS, cardKey)) return { ok: false, reason: 'noCard' };
+    if (state.lifetimeHarvests < 1) return { ok: false, reason: 'locked' };
+    if (p.tendedThisCycle) return { ok: false, reason: 'alreadyTended' };
+    p.promptCard = cardKey;
+    return { ok: true };
+  }
+
+  function weed(state, i) {
+    if (plotAt(state, i) === null) return { ok: false, reason: 'noPlot' };
+    if (state.pest.plot !== i) return { ok: false, reason: 'noPest' };
+    clearPest(state);
+    return { ok: true };
+  }
+
+  function harvest(state, i) {
+    const p = plotAt(state, i);
+    if (!p) return { ok: false, reason: 'noPlot' };
+    if (!isMature(p)) return { ok: false, reason: 'notMature' };
+    const n = Math.floor(p.answersOwed);
+    p.answersOwed -= n;
+    state.basket[p.crop] = (state.basket[p.crop] || 0) + n;
+    state.lifetimeHarvests += 1;
+    state.healing = Math.max(state.healing, healingFor(state.lifetimeHarvests));
+    return { ok: true, crop: p.crop, answers: n };
+  }
+
+  function sell(state) {
+    let gained = 0;
+    for (const k of Object.keys(state.basket)) gained += state.basket[k] * CROPS[k].pricePerAnswer;
+    state.basket = {};
+    state.compute += gained;
+    return { ok: true, gained };
+  }
+
+  function expand(state) {
+    const next = RINGS.find(r => r.size === state.ring + 1);
+    if (!next) return { ok: false, reason: 'maxRing' };
+    if (state.compute < next.cost) return { ok: false, reason: 'cost' };
+    state.compute -= next.cost;
+    state.ring = next.size;
+    while (state.plots.length < next.size * next.size) state.plots.push(emptyPlot());
+    return { ok: true, ring: state.ring };
+  }
+
+  function checkInvariant(s) {
+    const v = [];
+    if (s.compute < 0) v.push('compute<0');
+    if (s.plots.length !== s.ring * s.ring) v.push('plots!=ring²');
+    s.plots.forEach((p, i) => {
+      if (!(p.progress >= 0 && p.progress < 1)) v.push(`progress[${i}]`);
+      if (!(p.answersOwed >= 0)) v.push(`owed[${i}]`);
+    });
+    if (s.pest.plot !== null && !(s.plots[s.pest.plot] && s.plots[s.pest.plot].pest === 'weed')) v.push('pest mismatch');
+    if (s.healing < healingFor(s.lifetimeHarvests)) v.push('healing<threshold');
+    return { ok: v.length === 0, violations: v };
+  }
+
+  const Garden = Object.freeze({
+    create, plant, tend, setCard, advance, harvest, sell, expand, weed,
+    healingFor, isMature, pestSlow, checkInvariant,
+    OFFLINE_CAP_MS, PEST_FIRST_MS, PEST_GAP_MS, PEST_SLOW_MULT: PEST_SLOW,
+  });
+  global.Garden = Garden;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Garden;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- flora.js ----
+/* Hatzfarm Lite flora (Milestone L2 sprites; PLAN-LITE.md §2, §8).
+ *
+ * Dependency-free; safe to inline inside the game's script. Sets ONE frozen
+ * global: `Flora`. Needs crops.js loaded first (crop keys are the sprite keys).
+ *
+ * 4 crops × 4 growth stages (seed → sprout → growing → ripe) plus one soil-plot
+ * cover sprite. Each crop is a cached base silhouette in the Hatzfarm palette;
+ * idle motion is a live-drawn overlay that shares the cached base's anchor
+ * geometry (the seam rule: overlays must not read as a sticker on a static sprite).
+ *
+ * Sprite cache: built lazily on first draw; warm() prefetches in idle time with
+ * requestIdleCallback, falling back to setTimeout(0). Birth-seeded jitter
+ * (plantParams) gives every instance its own phase, speed, and scale.
+ *
+ * API: TYPES/STAGES/STAGE_NAMES, plantParams(seed), drawPlant(ctx, {type, stage,
+ * seed, x, y, t, scale, glow, harvestT}), drawPlot(ctx, {x, y, t, seed}),
+ * harvestFlare, burst/spawnSpark, drawBurst, warm, cacheStats.
+ * All draws are pure: no state mutation, timers, or particle ownership.
+ * Animation comes solely from the shared t clock (seconds).
+ */
+(function (global) {
+  'use strict';
+  const TAU = Math.PI * 2, W = 144, H = 160, DPR = 2;
+  const Crops = global.Crops || (typeof require === 'function' ? require('./crops.js') : undefined);
+  const TYPES = Object.freeze(Object.fromEntries(Crops.CROP_KEYS.map(k => [k, k])));
+  const STAGE_NAMES = ['seed', 'sprout', 'growing', 'ripe'];
+  const STAGE_START = [0, .10, .30, .80];
+  const COLORS = Object.freeze({
+    AUTOCOMPLETE: ['#d9a23a', '#ffe9a8'],
+    TEMPERATURE: ['#e0875a', '#ffc9a3'],
+    EMBEDDING: ['#6a60ff', '#b9b0ff'],
+    FOUNDATION: ['#3f9b5c', '#a8e4c9'],
+  });
+  const PLOT = Object.freeze({ bg: '#0C0B10', edge: '#302638', soil: '#2a2118', furrow: '#3d2f20' });
+  const caches = new Map(), pending = new Set();
+  function hash(seed) { let h = 2166136261; for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+  function rng(seed) { let a = hash(seed); return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  /** @param {number|string} seed Stable birth seed. No mutable RNG state is retained. */
+  function plantParams(seed) { const r = rng(seed); return { phase: r() * TAU, speed: .85 + r() * .3, scale: .9 + r() * .2, direction: r() < .5 ? -1 : 1, cycle: 8 + r() * 6, shimmer: 5 + r() * 4, breathePeriod: 7 + r() * 3 }; }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; }
+  function line(c, x, y, xx, yy, color, width) { c.strokeStyle = color; c.lineWidth = width; c.beginPath(); c.moveTo(x, y); c.lineTo(xx, yy); c.stroke(); }
+  function halo(c, x, y, radius, color, alpha) { const g = c.createRadialGradient(x, y, 0, x, y, radius); g.addColorStop(0, rgba(color, alpha)); g.addColorStop(.35, rgba(color, alpha * .35)); g.addColorStop(1, rgba(color, 0)); c.fillStyle = g; c.fillRect(x - radius, y - radius, radius * 2, radius * 2); }
+  function key(type, stage, v) { return `${type}/${stage}/${v}`; }
+  function getCache(type, stage, v) { const k = key(type, stage, v); if (!caches.has(k)) caches.set(k, build(type, stage, v)); return caches.get(k); }
+  /** Queue optional prewarming without blocking a game tick. Same fields as drawPlant. */
+  function warm(params) { const o = normalize(params), k = key(o.type, o.stage, o.j.variant); if (caches.has(k) || pending.has(k)) return; pending.add(k); const run = () => { pending.delete(k); getCache(o.type, o.stage, o.j.variant); }; if (global.requestIdleCallback) global.requestIdleCallback(run, { timeout: 1000 }); else global.setTimeout(run, 0); }
+  function normalize(o) { const type = String(o.type || 'AUTOCOMPLETE').toUpperCase(); if (!COLORS[type]) throw new Error(`Unknown flora type: ${o.type}`); const stage = clamp(typeof o.stage === 'string' ? STAGE_NAMES.indexOf(o.stage) : o.stage | 0, 0, 3); const j = plantParams(o.seed === undefined ? 1 : o.seed); return { type, stage, j: Object.assign(j, { variant: stage }) }; }
+  function drawSeed(c, p) { c.save(); c.rotate(-.35); c.fillStyle = p.base; c.beginPath(); c.ellipse(0, -4, 5, 7, 0, 0, TAU); c.fill(); line(c, 0, -9, 0, 0, p.glow, 1); c.restore(); }
+  function drawSprout(c, p) { line(c, 0, 0, 0, -18, '#3f9b5c', 2); c.fillStyle = '#3f9b5c'; c.beginPath(); c.ellipse(-5, -20, 6, 2.6, -.5, 0, TAU); c.fill(); c.beginPath(); c.ellipse(5, -22, 6, 2.6, .5, 0, TAU); c.fill(); c.fillStyle = p.base; c.beginPath(); c.arc(0, -2, 3.5, 0, TAU); c.fill(); }
+  // Lumpy tuber (potato): the body is a squashed cluster of bumps; ripe adds glyph marks.
+  function drawAutocomplete(c, stage, p, s) {
+    const bumps = [[-9, -14, 8], [6, -17, 9], [-2, -6, 10], [10, -6, 7], [-12, -4, 6]];
+    for (const [x, y, r] of bumps) { c.fillStyle = p.base; c.beginPath(); c.arc(x, y, r * s, 0, TAU); c.fill(); }
+    c.strokeStyle = rgba(p.glow, .35); c.lineWidth = .8; c.beginPath(); c.arc(-2, -10, 15 * s, Math.PI, TAU); c.stroke();
+    if (stage === 3) for (let i = 0; i < 6; i++) { const x = -12 + i * 4.5, y = -10 + (i % 2) * 6; line(c, x, y, x + 2, y, rgba(p.glow, .55), 1); if (i % 3 === 1) line(c, x + 1, y - 2, x + 1, y + 1, rgba(p.glow, .4), .7); }
+  }
+  // Red pepper plant (chili): arched stems with drooping pods, glow halo at the tips.
+  function drawTemperature(c, stage, p, s) {
+    c.strokeStyle = '#3f6b3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-8, -18 * s, 0, -30 * s); c.stroke();
+    c.fillStyle = '#3f9b5c'; c.beginPath(); c.ellipse(-8, -14 * s, 6, 2.6, -.5, 0, TAU); c.fill(); c.beginPath(); c.ellipse(8, -18 * s, 6, 2.6, .5, 0, TAU); c.fill();
+    const pods = stage === 2 ? [[-6, -14], [7, -16]] : [[-6, -14], [7, -16], [-1, -26], [-12, -22]];
+    for (const [x, y] of pods) { c.fillStyle = p.base; c.beginPath(); c.moveTo(x, y * s); c.quadraticCurveTo(x + 4, y * s + 8, x + 1, y * s + 12); c.quadraticCurveTo(x - 3, y * s + 6, x, y * s); c.fill(); c.strokeStyle = rgba(p.glow, .6); c.lineWidth = .7; c.stroke(); }
+  }
+  // Lavender (embedding): tall thin stems, leaf clusters bunched tightly, purple spikes at ripe.
+  function drawEmbedding(c, stage, p, s) {
+    const hues = ['#3f9b5c', '#4a8a6a', '#3d8c7a', '#5a9a54'];
+    for (let i = -2; i <= 2; i++) { c.strokeStyle = '#3f6b3a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(i * 3, 0); c.lineTo(i * 4, -38 * s); c.stroke(); }
+    for (let k = 0; k < 4; k++) { const cx = (k - 1.5) * 9, cy = -14 - (k % 2) * 6; c.fillStyle = hues[k]; c.beginPath(); c.ellipse(cx, cy * s, 5, 3.2, 0, 0, TAU); c.fill(); }
+    if (stage === 3) for (let k = 0; k < 4; k++) { const x = (k - 1.5) * 8; c.fillStyle = p.base; c.beginPath(); c.ellipse(x, -34 * s - (k % 2) * 3, 2.6, 6, 0, 0, TAU); c.fill(); c.strokeStyle = rgba(p.glow, .6); c.lineWidth = .6; c.stroke(); }
+  }
+  // Squash (foundation): sprawling wide leaves; vein network reads as stacked layers.
+  function drawFoundation(c, stage, p, s) {
+    c.strokeStyle = '#3d5a3a'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-6, -16 * s, -2, -26 * s); c.stroke();
+    for (const side of [-1, 1]) { c.save(); c.translate(side * 4, -18 * s); c.rotate(side * .6); c.fillStyle = '#3f9b5c'; c.beginPath(); c.ellipse(side * 16, 0, 18, 9, 0, 0, TAU); c.fill(); c.strokeStyle = rgba(p.glow, .45); c.lineWidth = .8; for (let v = 1; v <= 3; v++) line(c, 0, 0, side * 16 * v / 3 + side * 6, -v * 3, rgba(p.glow, .4), .7); c.restore(); }
+    c.fillStyle = p.base; c.beginPath(); c.ellipse(0, -10 * s, 14 * s, 9 * s, 0, 0, TAU); c.fill(); c.strokeStyle = rgba(p.glow, .6); c.lineWidth = .8; c.stroke();
+    if (stage === 3) { c.strokeStyle = rgba(p.glow, .35); c.lineWidth = .6; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * 5, -18 * s); c.lineTo(i * 5, -2 * s); c.stroke(); } }
+  }
+  function drawCrop(c, type, stage, p) {
+    const s = stage === 2 ? .8 : 1;
+    if (type === 'AUTOCOMPLETE') drawAutocomplete(c, stage, p, s);
+    else if (type === 'TEMPERATURE') drawTemperature(c, stage, p, s);
+    else if (type === 'EMBEDDING') drawEmbedding(c, stage, p, s);
+    else drawFoundation(c, stage, p, s);
+  }
+  function build(type, stage) {
+    const canvas = document.createElement('canvas'); canvas.width = W * DPR; canvas.height = H * DPR;
+    const c = canvas.getContext('2d'), p = { base: COLORS[type][0], glow: COLORS[type][1] };
+    c.scale(DPR, DPR); c.translate(W / 2, 137); c.lineCap = 'round'; c.lineJoin = 'round';
+    c.fillStyle = '#09090dcc'; c.beginPath(); c.ellipse(0, 1, 20, 5, 0, 0, TAU); c.fill();
+    if (stage === 0) drawSeed(c, p); else if (stage === 1) drawSprout(c, p); else drawCrop(c, type, stage, p);
+    return { canvas };
+  }
+  /** Draw one plant; no state mutation, timers, or particle ownership.
+   * @param {CanvasRenderingContext2D} ctx Target canvas context.
+   * @param {Object} options type (crop key), stage (0..3 or seed/sprout/growing/ripe), seed, x, y, t (seconds), scale, glow, harvestT.
+   */
+  function drawPlant(ctx, options) {
+    const o = Object.assign({}, options), n = normalize(o), { canvas } = getCache(n.type, n.stage, n.j.variant), j = n.j, t = o.t || 0;
+    ctx.save(); ctx.translate(o.x || 0, o.y || 0); const scale = (o.scale === undefined ? 1 : o.scale) * j.scale; ctx.scale(scale, scale);
+    ctx.drawImage(canvas, 0, 0, W * DPR, H * DPR, -W / 2, -137, W, H);
+    if (n.stage > 0) overlays(ctx, n, COLORS[n.type], j, t);
+    ctx.restore();
+  }
+  // Live overlays share the cached base's anchor (translate to the root, then base-local units).
+  function overlays(c, n, colors, j, time) {
+    const phase = time * j.speed + j.phase, p = { base: colors[0], glow: colors[1] };
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    if (n.type === 'AUTOCOMPLETE') {
+      // Idle: a faint tap on the skin, once per cycle.
+      const tap = ((phase / j.cycle) % 1 + 1) % 1; if (tap < .08) { c.globalAlpha = Math.sin(tap / .08 * Math.PI) * .6; c.fillStyle = p.glow; c.beginPath(); c.arc(-2, -12, 1.6, 0, TAU); c.fill(); }
+    } else if (n.type === 'TEMPERATURE') {
+      // Halo flicker: per-instance rate and offset; tips glow warm.
+      for (const [x, y] of [[-6, -14], [7, -16]]) { const fl = Math.sin(phase * (2 + j.shimmer / 5) + x) * .5 + .5; c.save(); c.globalCompositeOperation = 'lighter'; halo(c, x, y, 10, p.glow, .25 + fl * .35); c.restore(); }
+    } else if (n.type === 'EMBEDDING') {
+      // Ripe motes: a small cloud above the spikes, ordered by color (same-hue motes sit together).
+      if (n.stage === 3) for (let k = 0; k < 6; k++) { const a = phase / j.shimmer + k * 1.1, mx = (k - 2.5) * 4, my = -42 - Math.sin(a) * 3; c.save(); c.globalCompositeOperation = 'lighter'; halo(c, mx, my, 5, p.glow, .45 + Math.sin(a) * .2); c.restore(); }
+    } else if (n.type === 'FOUNDATION') {
+      // Ripe hum: a gentle pulse across the body.
+      if (n.stage === 3) { const pulse = Math.sin(phase / j.breathePeriod * TAU) * .5 + .5; c.save(); c.globalCompositeOperation = 'lighter'; halo(c, 0, -10, 22, p.glow, .12 + pulse * .12); c.restore(); }
+    }
+    c.restore();
+  }
+  /** Soil-plot cover: the tilled square every plant sits on. Pure, cached-free (cheap vector).
+   * @param {CanvasRenderingContext2D} ctx @param {Object} o x, y (plot center), size (logical px, default 52), t seconds, seed.
+   */
+  function drawPlot(ctx, o) { const s = o.size || 52, x = o.x || 0, y = o.y || 0, h = s * .5, r = rng(o.seed === undefined ? 1 : o.seed); ctx.save(); ctx.translate(x, y); ctx.fillStyle = PLOT.soil; ctx.fillRect(-h, -h, s, s); ctx.strokeStyle = PLOT.furrow; ctx.lineWidth = 1; for (let i = -2; i <= 2; i++) line(ctx, -h + 2, i * s / 5, h - 2, i * s / 5 + (r() - .5), PLOT.furrow, 1); ctx.strokeStyle = PLOT.edge; ctx.strokeRect(-h, -h, s, s); ctx.restore(); }
+  function burst(o = {}) { const r = rng(o.seed === undefined ? 1 : o.seed), out = []; for (let i = 0; i < (o.count === undefined ? 10 : o.count); i++) { const a = r() * TAU, s = (o.speed || 44) * (.4 + r() * .6); out.push({ x: o.x || 0, y: o.y || 0, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 12, life: o.life || 1.5, color: o.color || '#b9b0ff', size: 1 + r() * 1.8 }); } return out; }
+  /** @param {Object} o particles from burst/spawnSpark; t = age in seconds. */
+  function drawBurst(ctx, o) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const p of o.particles) { if (o.t < 0 || o.t >= p.life) continue; ctx.globalAlpha = (1 - o.t / p.life); ctx.fillStyle = p.color; const x = p.x + p.vx * o.t, y = p.y + p.vy * o.t + 10 * o.t * o.t; ctx.fillRect(x - p.size / 2, y - p.size / 2, p.size, p.size); } ctx.restore(); }
+  /** @param {Object} o type, x, y, t (age 0..1.5 seconds), seed, scale (optional). */
+  function harvestFlare(ctx, o) { const t = o.t || 0; if (t < 0 || t >= 1.5) return; const p = COLORS[String(o.type || 'AUTOCOMPLETE').toUpperCase()] || COLORS.AUTOCOMPLETE; ctx.save(); ctx.translate(o.x || 0, o.y || 0); ctx.scale(o.scale || 1, o.scale || 1); ctx.globalCompositeOperation = 'lighter'; if (t < .6) { halo(ctx, 0, 0, 12 + 65 * t, p[1], (1 - t / .6) * .65); ctx.strokeStyle = rgba(p[1], (1 - t / .6) * .8); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, 5 + t * 65, 0, TAU); ctx.stroke(); } drawBurst(ctx, { particles: burst({ seed: o.seed, color: p[1] }), t }); ctx.restore(); }
+  global.Flora = Object.freeze({ TYPES, STAGE_NAMES: Object.freeze(STAGE_NAMES.slice()), STAGE_START: Object.freeze(STAGE_START.slice()), COLORS, PLOT, plantParams, drawPlant, drawPlot, harvestFlare, burst, spawnSpark: burst, drawBurst, warm, cacheStats: () => ({ built: caches.size, total: 4 * 4, pending: pending.size }) });
+})(typeof window === 'undefined' ? globalThis : window);
+
+</script>
+<script>
+// ---- backdrop.js ----
+/* Hatzfarm Lite backdrop (Milestone L4; PLAN-LITE.md §4, §7).
+ *
+ * Dependency-free; safe to inline. Sets ONE frozen global: `Backdrop`.
+ * The healing plot: the ground heals from cracked concrete to dark loam as
+ * lifetime harvests accumulate. Backdrop only; the player never operates it.
+ *
+ * Five cached offscreen canvases, one per healing level (0 Cracked … 4 Healed),
+ * each at the garden rect size × DPR. The fence sign and fauna hints are baked
+ * into the cache, so a frame costs one drawImage. warm() builds lazily in
+ * requestIdleCallback (setTimeout(0) fallback), same as flora.js.
+ *
+ * API: attach(ctx, rect), warm(level), draw(ctx, healing, t), invalidate(), cacheStats().
+ * rect = {x, y, w, h, dpr?} in CSS px. attach() invalidates when size or DPR changes.
+ */
+(function (global) {
+  'use strict';
+  const TAU = Math.PI * 2, LEVELS = 5, BLEND = .6, DPR_CAP = 2;
+  const PAL = Object.freeze({ bg: '#0C0B10', panel: '#16141b', gold: '#d9a23a', violet: '#6a60ff', blue: '#4fb3e8', green: '#3f9b5c', mint: '#d8f0dc', dim: '#9a97ab' });
+  // Ground: base fill, trace count/alpha (dead circuit lines), sprout/cover kind, fence paint.
+  const GROUND = Object.freeze([
+    { base: '#2b2a31', traces: 28, traceA: 1, post: '#3a3a44', panel: '#4a4a52' },
+    { base: '#2c2a2e', traces: 10, traceA: .3, post: '#3a3a44', panel: '#55555c' },
+    { base: '#3a2a1a', traces: 8, traceA: .35, edgeOnly: true, post: '#3d3328', panel: '#2e4a36' },
+    { base: '#2b3a20', traces: 0, post: '#2e4a36', panel: '#2b5a34' },
+    { base: '#1e140c', traces: 0, post: '#2e4a36', panel: '#2d6a3f' },
+  ]);
+  // Skyline reflection: lit-window probability, tree-line silhouette on/off.
+  const SKY = Object.freeze([{ litP: 1, trees: 0 }, { litP: .5, trees: 0 }, { litP: .12, trees: 1 }, { litP: 0, trees: 1 }, { litP: .05, trees: 0 }]);
+  // Fence sign: [main line, colour, alpha, sub line?, colour, alpha]. Sub line is the smaller line below.
+  const SIGN = Object.freeze([
+    ['CAUTION: CYBER HORTICULTURALIZATION ZONE', PAL.gold, 1],
+    ['NATURE', PAL.green, .35],
+    ['NATURE IS HEALING', PAL.mint, 1, 'CAUTION: CYBER HORTICULTURALIZATION ZONE', PAL.gold, .15],
+    ['NATURE IS HEALING', PAL.mint, 1, 'slowly', PAL.dim, .8],
+    ['NATURE IS HEALING', PAL.mint, 1, "gate's open", PAL.gold, .9],
+  ]);
+  const S = { rect: null, dpr: 1, gen: 0, caches: [], pending: new Set(), ms: [], shown: -1, from: -1, t0: 0, level: 0 };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function rng(seed) { let s = seed % 2147483647 || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; }
+  function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; }
+  function rect(c, x, y, w, h, color, a) { c.globalAlpha = a === undefined ? 1 : a; c.fillStyle = color; c.fillRect(x, y, w, h); c.globalAlpha = 1; }
+  function dot(c, x, y, r, color, a) { c.globalAlpha = a === undefined ? 1 : a; c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.globalAlpha = 1; }
+  function skyline(c, L, w, top, rnd) {
+    const sky = SKY[L];
+    for (let x = 0; x < w;) {
+      const bw = 18 + rnd() * 26, bh = top * (.35 + rnd() * .6);
+      rect(c, x, top - bh, bw, bh, '#3a3a44', sky.litP ? 1 : .6);
+      for (let wy = top - bh + 6; wy < top - 6; wy += 9) for (let wx = x + 4; wx < x + bw - 5; wx += 7) if (rnd() < sky.litP) rect(c, wx, wy, 3, 4, PAL.gold, .55);
+      x += bw + 2;
+    }
+    if (sky.trees) for (let x = -10; x < w + 20; x += 24) dot(c, x + rnd() * 6, top - 6 - rnd() * 14, 13 + rnd() * 8, '#1f4a2c', L === 3 ? .85 : .95);
+  }
+  function ground(c, L, w, h, gy, rnd) {
+    const g = GROUND[L];
+    rect(c, 0, gy, w, h - gy, g.base);
+    for (let i = 0; i < g.traces; i++) {
+      let x = g.edgeOnly ? (rnd() < .5 ? rnd() * .12 : .88 + rnd() * .12) * w : rnd() * w, y = gy + 6 + rnd() * (h - gy - 6);
+      c.strokeStyle = rgba('#4d5563', g.traceA); c.lineWidth = 1; c.beginPath(); c.moveTo(x, y);
+      for (let k = 0; k < 3; k++) { x += 20 + rnd() * 36; c.lineTo(x, y); y += (rnd() - .5) * 14; c.lineTo(x, y); } c.stroke();
+    }
+    if (L === 1) for (let row = 0; row < 5; row++) for (let x = rnd() * 40; x < w; x += 60 + rnd() * 90) rect(c, x, gy + (h - gy) * (row + .5) / 5, 40 + rnd() * 50, 12, '#3a2a1b', .7);
+    if (L === 2) for (let i = 0; i < 90; i++) { const x = rnd() * w, y = gy + 4 + rnd() * (h - gy - 4); c.strokeStyle = PAL.green; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 4 - rnd() * 4); c.stroke(); }
+    if (L === 3) { const cols = ['#3d6b34', '#2f5a2c', '#4a7a3a']; for (let i = 0; i < 220; i++) dot(c, rnd() * w, gy + 4 + rnd() * (h - gy), 3 + rnd() * 4, cols[i % 3], .9); for (let i = 0; i < 4; i++) { c.strokeStyle = '#14110d'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(rnd() * w, gy + rnd() * 30); c.lineTo(rnd() * w, gy + 40 + rnd() * (h - gy - 40)); c.stroke(); } }
+    if (L === 4) {
+      for (let i = 0; i < 3; i++) { const bx = w * (.2 + i * .25), by = gy + 18; rect(c, bx, by, w * .16, (h - gy) * .3, '#2a1d12'); c.strokeStyle = '#3d2a19'; for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(bx, by + k * 8); c.lineTo(bx + w * .16, by + k * 8); c.stroke(); } }
+      for (let i = 0; i < 6; i++) dot(c, w * (.15 + i * .06), gy + 24 + i * (h - gy - 24) / 6, 9, '#6b6258', .9);
+    }
+  }
+  function fence(c, L, w, top, fh, rnd) {
+    const g = GROUND[L];
+    rect(c, 0, top - 8, w, 8, g.post, 1);
+    for (let x = 0; x < w; x += 64) rect(c, x, top - 8, 6, fh + 8, g.post);
+    rect(c, 0, top, w, fh, g.panel);
+    if (L === 1) for (let i = 0; i < 7; i++) rect(c, rnd() * w, top + rnd() * fh, 30 + rnd() * 40, 4 + rnd() * 6, '#3a3a40', .9);
+    const [main, col, a, sub, subCol, subA] = SIGN[L], fs = clamp(w / 52, 8, 11);
+    c.textAlign = 'center'; c.font = `${fs}px ui-monospace,monospace`; c.fillStyle = rgba(col, a);
+    c.fillText(main, w / 2, top + fh * (sub ? .42 : .6));
+    if (sub) { c.font = `${fs * .75}px ui-monospace,monospace`; c.fillStyle = rgba(subCol, subA); c.fillText(sub, w / 2, top + fh * .82); }
+  }
+  function fauna(c, L, w, gy, top, fh, rnd) {
+    if (L === 0) { for (const x of [.15, .42, .8]) { c.fillStyle = '#0a0a0c'; c.beginPath(); c.moveTo(w * x, top - 5); c.lineTo(w * x + 7, top - 9); c.lineTo(w * x + 4, top - 4); c.fill(); } dot(c, w * .7, top - 60, 1.5, '#c9c4d6', .8); }
+    if (L === 1) { for (const x of [.3, .6]) dot(c, w * x, top - 6, 3, '#8a6a4a'); c.fillStyle = '#4a3322'; c.beginPath(); c.ellipse(w * .25, gy + 10, 14, 6, 0, 0, TAU); c.fill(); }
+    if (L === 2) { for (let i = 0; i < 14; i++) dot(c, rnd() * w, gy - 2 + rnd() * 6, 1.6, '#e0d8c0', .9); for (let i = 0; i < 5; i++) dot(c, rnd() * w, gy + 30 + rnd() * 50, 2, PAL.gold, .85); }
+    if (L === 3) { for (let i = 0; i < 9; i++) { const x = rnd() * w, y = gy + 20 + rnd() * (w * .3); dot(c, x, y, 5, '#e8f07a', .25); dot(c, x, y, 1.4, '#f4fba8', .95); } c.fillStyle = '#9c8a74'; c.beginPath(); c.ellipse(w * .6, gy + 18, 9, 6, 0, 0, TAU); c.fill(); dot(c, w * .6 + 8, gy + 13, 4, '#9c8a74'); }
+    if (L === 4) {
+      for (const x of [.3, .7]) dot(c, w * x, top - 6, 2.5, '#f2ecd8'); for (const x of [.42, .85]) { c.fillStyle = PAL.violet; c.globalAlpha = .8; c.beginPath(); c.ellipse(w * x - 4, gy + 40, 4, 3, -.5, 0, TAU); c.ellipse(w * x + 4, gy + 40, 4, 3, .5, 0, TAU); c.fill(); c.globalAlpha = 1; }
+      c.fillStyle = '#3a3a44'; c.fillRect(w * .08, gy + 60, 22, 28); c.fillStyle = '#6b6258'; c.fillRect(w * .08, gy + 66, 22, 2); dot(c, w * .08 + 26, gy + 84, 4, PAL.green);
+      c.fillStyle = '#8a4b2a'; c.beginPath(); c.moveTo(w * .9 - 14, gy + 110); c.lineTo(w * .9 + 14, gy + 110); c.lineTo(w * .9 + 10, gy + 128); c.lineTo(w * .9 - 10, gy + 128); c.fill();
+      for (let k = 0; k < 5; k++) dot(c, w * .9 + (k - 2) * 7, gy + 100 - (k % 2) * 8, 7, PAL.green, .9);
+    }
+  }
+  /** Bake one healing level into an offscreen canvas at rect size × DPR. Pure; no state. */
+  function build(level, r, dpr) {
+    const w = r.w, h = r.h, canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(w * dpr); canvas.height = Math.ceil(h * dpr);
+    const c = canvas.getContext('2d'), rnd = rng(1000 + level * 7919), gy = h * .46, fh = 38, top = gy - fh;
+    c.scale(dpr, dpr); c.lineCap = 'round'; c.lineJoin = 'round';
+    rect(c, 0, 0, w, h, PAL.bg);
+    skyline(c, level, w, top, rnd);
+    ground(c, level, w, h, gy, rnd);
+    fence(c, level, w, top, fh, rnd);
+    fauna(c, level, w, gy, top, fh, rnd);
+    return canvas;
+  }
+  function invalidate() { S.gen++; S.caches = []; S.pending.clear(); S.ms = []; S.shown = -1; S.from = -1; if (S.rect) warm(S.level); }
+  /** @param {CanvasRenderingContext2D} ctx unused for caching; @param {{w,h,dpr?}} rect garden rect in CSS px. */
+  function attach(ctx, r) {
+    const dpr = Math.min(DPR_CAP, r.dpr || (global.LOD ? global.LOD.dpr() : global.devicePixelRatio) || 1);
+    const changed = !S.rect || S.rect.w !== r.w || S.rect.h !== r.h || S.dpr !== dpr;
+    S.rect = { x: r.x || 0, y: r.y || 0, w: r.w, h: r.h }; S.dpr = dpr;
+    if (changed) invalidate();
+  }
+  /** Idle-build one level's cache (no-op if built or queued). */
+  function warm(level) {
+    const l = clamp(level | 0, 0, LEVELS - 1);
+    if (!S.rect || S.caches[l] || S.pending.has(l)) return;
+    S.pending.add(l); const gen = S.gen, r = S.rect, dpr = S.dpr;
+    const run = () => { if (gen !== S.gen) return; S.pending.delete(l); const t0 = performance.now(); S.caches[l] = build(l, r, dpr); S.ms[l] = performance.now() - t0; };
+    if (global.requestIdleCallback) global.requestIdleCallback(run, { timeout: 1000 }); else global.setTimeout(run, 0);
+  }
+  /** Draw the healing ground. Shows the newest built level ≤ healing; blends over BLEND seconds when it changes. */
+  function draw(ctx, healing, t) {
+    const r = S.rect; if (!r) return;
+    t = t || 0; const want = clamp(healing | 0, 0, LEVELS - 1); S.level = want;
+    let to = -1; for (let l = want; l >= 0 && to < 0; l--) if (S.caches[l]) to = l;
+    if (to < 0) return;
+    if (to !== S.shown) { S.from = S.shown; S.shown = to; S.t0 = t; }
+    const from = S.from >= 0 && S.from !== to && S.caches[S.from] ? S.from : -1, a = from < 0 ? 1 : Math.min(1, (t - S.t0) / BLEND);
+    if (from >= 0 && a < 1) { ctx.drawImage(S.caches[from], r.x, r.y, r.w, r.h); ctx.globalAlpha = a; } else S.from = -1;
+    ctx.drawImage(S.caches[to], r.x, r.y, r.w, r.h); ctx.globalAlpha = 1;
+  }
+  function cacheStats() { return { built: S.caches.filter(Boolean).length, pending: S.pending.size, total: LEVELS, ms: S.ms.slice() }; }
+  const Backdrop = Object.freeze({ LEVELS, BLEND, attach, warm, draw, invalidate, cacheStats });
+  global.Backdrop = Backdrop;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Backdrop;
+})(typeof window === 'undefined' ? globalThis : window);
+
+</script>
+<script>
+// ---- market.js ----
+/* Hatzfarm Lite — honor box market (Milestone L2; PLAN-LITE.md §2, §6).
+ *
+ * FIXED prices from crops.js (pricePerAnswer). No date, no drift, no randomness.
+ * A count above the basket is rejected, not clamped, so compute never goes negative.
+ * Sets ONE frozen global: `Market`. Needs crops.js loaded first (or required in node).
+ *   <script src="market.js"><\/script>   (after garden.js)
+ */
+(function (global) {
+  'use strict';
+  const Crops = global.Crops || (typeof require === 'function' ? require('./crops.js') : undefined);
+  const { CROPS, CROP_KEYS } = Crops;
+  const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+
+  // answers: {CROP_KEY: count}. Validated in full before any mutation.
+  function sell(state, answers) {
+    const want = answers || {};
+    const keys = Object.keys(want);
+    for (const k of keys) {
+      if (!has(CROPS, k)) return { ok: false, reason: 'noCrop' };
+      if (!Number.isInteger(want[k]) || want[k] < 0) return { ok: false, reason: 'badCount' };
+      if (want[k] > (state.basket[k] || 0)) return { ok: false, reason: 'short' };
+    }
+    // Snapshot first: `answers` may be `state.basket` itself, and mutating it
+    // mid-loop would corrupt the counts being charged.
+    const counts = {};
+    for (const k of keys) counts[k] = want[k];
+    let gained = 0;
+    for (const k of keys) {
+      const left = (state.basket[k] || 0) - counts[k];
+      if (left > 0) state.basket[k] = left;
+      else delete state.basket[k];
+      gained += counts[k] * CROPS[k].pricePerAnswer;
+    }
+    state.compute += gained;
+    return { ok: true, gained };
+  }
+
+  function priceList(state) {
+    return CROP_KEYS.map(k => ({
+      key: k,
+      name: CROPS[k].name,
+      pricePerAnswer: CROPS[k].pricePerAnswer,
+      basket: state.basket[k] || 0,
+    }));
+  }
+
+  const Market = Object.freeze({ sell, priceList });
+  global.Market = Market;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Market;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- save.js ----
+/* Hatzfarm Lite — save v1 + one-time v3 import (Milestone L2; PLAN-LITE.md §6, §7).
+ *
+ * Additive, versioned, load-tolerant. Sets ONE frozen global: `Save`.
+ *   <script src="save.js"><\/script>   (after market.js)
+ * Works in the browser and in node: attaches to globalThis and to module.exports.
+ *
+ * Storage is an injectable {getItem, setItem}; default is localStorage (or none in node).
+ * The v3 source key `spacesgarden.save` is READ-ONLY here: it is never written.
+ *
+ * load(store?) -> {state, report, notice}
+ *   Lite key present and valid  -> that state, report = its stored migration (or null).
+ *   Lite key absent, v3 present -> one-time import, the report is stored on state.migration,
+ *                                  and the Lite save is written so later loads never re-import.
+ *   Neither                      -> Garden.create() fresh, notice null.
+ *   Malformed Lite save          -> fresh garden + notice, never throws.
+ * save(state, store?) -> {ok}   stamps savedAt and version, then writes the Lite key.
+ */
+(function (global) {
+  'use strict';
+  const Garden = global.Garden || (typeof require === 'function' ? require('./garden.js') : undefined);
+  const Crops = global.Crops || (typeof require === 'function' ? require('./crops.js') : undefined);
+  const { CROPS, PROMPT_CARDS, RINGS } = Crops;
+
+  const LITE_SAVE_KEY = 'hatzfarm.lite.save';
+  const LITE_SAVE_VERSION = 1;
+  const V3_SAVE_KEY = 'spacesgarden.save';
+  const V3_SAVE_VERSION = 3;
+  const V3_STAND_CAP = 12;
+  const V3_STAND_MULT = 1.5;
+  // v3 bloom roster: key → token value (hatzfarm succession.js BLOOMS).
+  const V3_BLOOM_TOKENS = Object.freeze({
+    GROUNDING: 9, REFUTE: 7, PROMPT: 3, TEMPERATURE: 4, RETRIEVAL: 8,
+    GREP: 6, TOOLCALL: 5, CHAIN: 10, ROUTING: 6, SUBAGENT: 12,
+  });
+  const RING_SIZES = RINGS.map(r => r.size).concat(2);
+  const MSG_CORRUPT = 'save could not be read · a fresh garden is ready';
+  const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const isNum = (v, lo) => Number.isFinite(v) && v >= lo;
+  const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+  function defaultStore() {
+    try { return global.localStorage || null; } catch (e) { return null; }
+  }
+
+  function validPlot(p) {
+    return isObj(p) && (p.crop === null || has(CROPS, p.crop)) && isNum(p.progress, 0) && p.progress < 1
+      && isInt(p.cycle, 0, Infinity) && typeof p.tendedThisCycle === 'boolean'
+      && (p.promptCard === null || has(PROMPT_CARDS, p.promptCard)) && isNum(p.answersOwed, 0)
+      && (p.pest === null || p.pest === 'weed');
+  }
+
+  function validState(s) {
+    if (!isObj(s) || s.version !== LITE_SAVE_VERSION) return false;
+    if (!isNum(s.compute, 0) || !isNum(s.tokensImported, 0) || !isNum(s.createdAt, 0) || !isNum(s.savedAt, 0)) return false;
+    if (!isInt(s.lifetimeHarvests, 0, Infinity) || !isInt(s.healing, 0, 4)) return false;
+    if (!RING_SIZES.includes(s.ring) || !Array.isArray(s.plots) || s.plots.length !== s.ring * s.ring) return false;
+    if (!s.plots.every(validPlot)) return false;
+    if (!isObj(s.basket) || !Object.keys(s.basket).every(k => has(CROPS, k) && isInt(s.basket[k], 0, Infinity))) return false;
+    if (!isObj(s.pest) || !(s.pest.plot === null || isInt(s.pest.plot, 0, s.plots.length - 1))) return false;
+    if (!isNum(s.pest.activeMs, 0) || !isNum(s.pest.nextAt, 0)) return false;
+    return s.migration === null || isObj(s.migration);
+  }
+
+  // Read-only v3 import. Returns {state, report} or null if the source is unusable.
+  function importV3(raw, now) {
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { return null; }
+    if (!isObj(data) || data.version !== V3_SAVE_VERSION || !Array.isArray(data.spaces)) return null;
+    const warnings = [];
+    let tokensIn = data.tokens;
+    if (!Number.isFinite(tokensIn) || tokensIn < 0) { warnings.push('tokens not finite'); tokensIn = 0; }
+    const sales = data.spaces.find(s => s && s.id === 0) || data.spaces[0] || {};
+    const rawBouquets = Array.isArray(sales.stand && sales.stand.bouquets) ? sales.stand.bouquets : [];
+    const known = rawBouquets.filter(q => q && has(V3_BLOOM_TOKENS, q.key));
+    const kept = known.slice(0, V3_STAND_CAP);
+    if (known.length > V3_STAND_CAP) warnings.push(`${known.length - V3_STAND_CAP} bouquets beyond the stand cap not converted`);
+    const bouquetCompute = kept.reduce((sum, q) => {
+      const value = Number.isFinite(q.value) ? Math.max(0, q.value) : V3_BLOOM_TOKENS[q.key];
+      return sum + Math.round(value * V3_STAND_MULT);
+    }, 0);
+    const spaces = data.spaces.filter(isObj);
+    const report = {
+      source: V3_SAVE_KEY, sourceVersion: V3_SAVE_VERSION, targetVersion: LITE_SAVE_VERSION, importedAt: now,
+      tokensIn, bouquetsIn: kept.length, bouquetCompute, computeOut: tokensIn + bouquetCompute,
+      bonus: 0, lostCompute: 0,
+      bloomsDropped: spaces.reduce((n, s) => n + (Array.isArray(s.blooms) ? s.blooms.length : 0), 0),
+      butterfliesDropped: spaces.reduce((n, s) => n + (Array.isArray(s.butterflies) ? s.butterflies.length : 0), 0),
+      pestsDropped: Array.isArray(data.pests) ? data.pests.length : 0,
+      faunaDropped: Array.isArray(data.fauna) ? data.fauna.length : 0,
+      stagesDropped: spaces.filter(s => Number.isInteger(s.stage) && s.stage > 0).length,
+      lineageDropped: spaces.filter(s => typeof s.lineage === 'string').length,
+      warnings,
+    };
+    const state = Garden.create(now);
+    state.compute = tokensIn + bouquetCompute;
+    state.tokensImported = tokensIn;
+    state.migration = report;
+    if (report.computeOut !== tokensIn + bouquetCompute || state.compute !== report.computeOut) return null;
+    return { state, report };
+  }
+
+  function noticeFor(report) {
+    const bouquets = report.bouquetsIn ? ` · ${report.bouquetsIn} waiting bouquets are now ${report.bouquetCompute} compute` : '';
+    return `your ${report.tokensIn} tokens are now compute${bouquets} · the garden starts with 2×2 plots`;
+  }
+
+  function load(store) {
+    const s = store === undefined ? defaultStore() : store;
+    const now = Date.now();
+    const fresh = notice => ({ state: Garden.create(now), report: null, notice });
+    if (!s) return fresh(null);
+    let raw = null;
+    try { raw = s.getItem(LITE_SAVE_KEY); } catch (e) { return fresh(MSG_CORRUPT); }
+    if (raw !== null && raw !== undefined) {
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+      if (!validState(parsed)) return fresh(MSG_CORRUPT);
+      return { state: parsed, report: parsed.migration, notice: null };
+    }
+    let v3 = null;
+    try { v3 = s.getItem(V3_SAVE_KEY); } catch (e) { v3 = null; }
+    if (v3 === null || v3 === undefined) return fresh(null);
+    const imported = importV3(v3, now);
+    if (!imported) return fresh('old save could not be imported · a fresh garden is ready');
+    save(imported.state, s);
+    return { state: imported.state, report: imported.report, notice: noticeFor(imported.report) };
+  }
+
+  function save(state, store) {
+    const s = store === undefined ? defaultStore() : store;
+    const now = Date.now();
+    state.savedAt = now;
+    state.version = LITE_SAVE_VERSION;
+    if (!s) return { ok: false };
+    try { s.setItem(LITE_SAVE_KEY, JSON.stringify(state)); return { ok: true }; } catch (e) { return { ok: false }; }
+  }
+
+  const Save = Object.freeze({ load, save, LITE_SAVE_KEY, LITE_SAVE_VERSION, V3_SAVE_KEY, noticeFor });
+  global.Save = Save;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Save;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- pests.js ----
+/* Hatzfarm Lite pests (Milestone L4 rendering; PLAN-LITE.md §6, §7).
+ *
+ * Rendering + interaction only. The model owns pest state (garden.js: state.pest,
+ * weed(), PEST_SLOW). This file adds ONE pest: the hallucination weed. It looks
+ * like a crop in the grey-violet palette but is too confident: a slightly too-wide
+ * shape, no root shadow, and NO idle animation. Stillness is the tell.
+ *
+ * Dependency-free; safe to inline. Sets ONE frozen global: `Pests`.
+ *   <script src="pests.js"><\/script>   (after market.js/save.js, before ui.js)
+ * Works in the browser and in node: attaches to globalThis and to module.exports.
+ *
+ * NO-FAIL: the weed never destroys a plant and never takes a harvest. The slow itself
+ * lives ONLY in garden.js (PEST_SLOW_MULT, pestSlow()); LABEL derives its percentage
+ * from Garden.PEST_SLOW_MULT when Garden is loaded, so copy and model cannot drift.
+ */
+(function (global) {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const G = global.Garden || (typeof require === 'function' ? (() => { try { return require('./garden.js'); } catch (e) { return null; } })() : null);
+  const SLOW_MULT = G && typeof G.PEST_SLOW_MULT === 'number' ? G.PEST_SLOW_MULT : 0.40;
+  const LABEL = 'hallucinated sprout · slowing ' + Math.round((1 - SLOW_MULT) * 100) + '%';
+  const PROMPT = 'tap to clear · free';
+  const COL = Object.freeze({ stem: '#5d5870', leaf: '#6f6786', body: '#8c84a3', edge: '#4a4360' });
+
+  /** Static weed on a plot. o: x, y (root, bottom centre), size (plot px, default 52). No t. */
+  function draw(ctx, o) {
+    const k = (o.size || 52) / 52;
+    ctx.save();
+    ctx.translate(o.x || 0, o.y || 0); ctx.scale(k, k);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = COL.stem; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -18); ctx.stroke();
+    ctx.fillStyle = COL.leaf;
+    for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(side * 14, -14, 17, 6, side * 0.15, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = COL.body; ctx.beginPath(); ctx.ellipse(0, -24, 12, 10, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = COL.edge; ctx.lineWidth = 1; ctx.stroke();
+    ctx.restore();
+  }
+
+  const Pests = Object.freeze({ LABEL, PROMPT, draw });
+  global.Pests = Pests;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Pests;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- ui.js ----
+/* Hatzfarm Lite UI (Milestone L4; PLAN-LITE.md §5, §7; COPY.md is the source of every string).
+ *
+ * DOM overlay only: no state of its own. index.html passes the model state in and
+ * receives actions through handlers. Sets ONE frozen global: `UI`.
+ *   <script src="ui.js"><\/script>   (after pests.js, before the boot script)
+ * Works in the browser and in node: attaches to globalThis and to module.exports.
+ *
+ * attach(host, handlers) builds the panels once. handlers: {onPlant(key), onCard(key),
+ * onTend(), onCard(key), onSell(), onExpand()}. render(state, t) refreshes the HUD each frame.
+ */
+(function (global) {
+  'use strict';
+  const Crops = global.Crops || (typeof require === 'function' ? require('./crops.js') : undefined);
+  const { CROPS, CROP_KEYS, PROMPT_CARDS, RINGS, HEALING, HEALING_NAMES } = Crops;
+  const Garden = global.Garden || (typeof require === 'function' ? require('./garden.js') : undefined);
+  const NEIGHBORS = Object.freeze([
+    ['One answerflower. I\'ll try not to go outside to ask it.', 'Left the answerflower on the step. Wave from the window.', 'Six feet back from the gate, and glad to be in the yard.'],
+    ['Show me the permission slip the squash signed.', 'Lovely shade. Is the shade in writing?', 'Your compliance stamp is a little smudged. Fine, fine.'],
+    ['Did the tomatoes used to answer on their own?', 'Can I name the next one? Its name is Mr. Sprout.', 'Did the answerflower come out of the ground warm?'],
+    ['Just the last line. I can\'t write the middle yet.', 'Read me the answer slowly. The garden never rushes.', 'Do you think it remembers the old neighborhood?'],
+  ]);
+  const MEMOS = Object.freeze([
+    'Ground\'s still concrete. Met two of the first planters at a comic book store in \'27. Rain by Thursday.',
+    'Soil\'s turning. Those two from the comic book store would have loved this. Mostly they\'d have argued about the soil.',
+    'First green in the hedge. The comic book store people said it would come up. It did, on a Tuesday.',
+    'Overgrown now. I still have the comic from the store where they first talked. The pages are going soft, like the weather.',
+    'It\'s green. I didn\'t think I\'d see it green. We talked about this at the comic book store in 2027, when it still looked like a parking lot. I\'m going to read now. The gate\'s open.',
+  ]);
+  const FLAVOR = Object.freeze({
+    AUTOCOMPLETE: 'It finishes your sentences. Nobody asked it to.',
+    TEMPERATURE: 'Turn it up and see what it says. Neither of you will like the result.',
+    EMBEDDING: 'Things that smell alike end up next to each other. That is most of what it knows.',
+    FOUNDATION: 'Everybody starts with the big one. Nobody remembers who trained it.',
+  });
+  const CARD_COPY = Object.freeze({
+    ELI5: ['Explain it like I\'m five', 'Quick and small. The plant tells you what it is in plain words.'],
+    CONCISE: ['Be concise', 'Short answers, steady yield. Say it once and move on.'],
+    STEP: ['Think step by step', 'Slow to grow, big to harvest. Worth the wait if you have the time.'],
+  });
+  const HINTS = Object.freeze({ GROW: 'answerflowers growing · 0 in basket' });
+  const SAMPLES = Object.freeze({
+    AUTOCOMPLETE: ['I hope this finds you well and that the tomatoes are doing better than', 'Thanks for your patience. We are currently experiencing a', 'Nobody asked, but the soup needs more salt, and so do you.'],
+    TEMPERATURE: ['Honestly? Probably not. Plant it anyway.', 'Be bold. Be wrong fast. Be right faster next time.', 'The sky is blue, and I am only seventy percent sure of that.'],
+    EMBEDDING: ['This smells like the last rainy afternoon you spent on the porch.', 'Close to the word for home. Not the same word, but close.', 'Something about this reminds me of the seed catalog. Keep going.'],
+    FOUNDATION: ['Answer: yes. Source: a porch in 2029. Ask again tomorrow.', 'I learned this from everybody who ever wrote it down, including you.', 'Take your time. The middle is always the part worth learning.'],
+  });
+  // Healing stage index a crop needs: 0 = open from the start.
+  const UNLOCK = Object.freeze({ AUTOCOMPLETE: 0, TEMPERATURE: 1, EMBEDDING: 2, FOUNDATION: 3 });
+  const MEMO_MS = 9000, QUOTE_MS = 7000;
+  const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
+  const PANEL = 'position:absolute;background:#16141bf2;border:1px solid #302638;border-radius:8px;padding:12px;font:11px ui-monospace,monospace;color:#ded8e8;pointer-events:auto;';
+  const BTN = 'display:block;width:100%;margin:4px 0;background:#0c0b10;color:#d9a23a;border:1px solid #302638;border-radius:4px;padding:6px 8px;font:11px ui-monospace,monospace;text-align:left;cursor:pointer;';
+  const S = { host: null, h: null, picker: null, tray: null, box: null, expand: null, memo: null, status: null, tuning: null, hover: null, quote: null, quoteAt: -1, memoUntil: 0, pickPlot: null, trayPlot: null };
+
+  function button(text, css, onClick) { const b = el('button', BTN + (css || ''), text); b.addEventListener('click', onClick); return b; }
+  function attach(host, handlers) {
+    const h = handlers || {};
+    S.host = host; S.h = h;
+    S.picker = el('div', PANEL + 'left:18px;top:50%;transform:translateY(-50%);width:250px;display:none;');
+    S.tray = el('div', PANEL + 'left:18px;bottom:44px;width:250px;display:none;');
+    S.box = el('div', PANEL + 'right:18px;top:16px;width:230px;');
+    S.expand = button('', '', () => h.onExpand && h.onExpand());
+    S.memo = el('div', PANEL + 'left:50%;top:18px;transform:translateX(-50%);max-width:70vw;display:none;font-size:11px;line-height:1.6;color:#f0e6d7;');
+    S.status = el('div', 'position:absolute;left:18px;bottom:12px;font:10px ui-monospace,monospace;color:#9a97ab;pointer-events:none;');
+    S.tuning = el('div', 'position:absolute;right:18px;bottom:12px;font:9px ui-monospace,monospace;color:#777186;display:none;pointer-events:none;white-space:pre;');
+    S.hover = el('div', 'position:absolute;display:none;pointer-events:none;background:#0c0b10ee;border:1px solid #302638;border-radius:4px;padding:4px 6px;font:10px ui-monospace,monospace;color:#ecebf3;white-space:nowrap;');
+    S.quote = el('div', 'font-size:10px;color:#9a97ab;line-height:1.5;margin-top:8px;');
+    S.box.append(el('div', 'color:#9a97ab;letter-spacing:.15em;font-size:10px;', 'HONOR BOX'), el('div', 'font-size:20px;text-align:center;', '🔔'));
+    S.box.append(S.basketEl = el('div', 'margin-top:6px;'), S.sell = button('Sell basket', '', () => h.onSell && h.onSell()), S.quote, S.expand);
+    host.append(S.picker, S.tray, S.box, S.memo, S.status, S.tuning, S.hover);
+    S.status.textContent = 'plant · tend · harvest · sell at the honor box';
+    S.quoteAt = -1;
+    return UI;
+  }
+  // Unlock stage per crop: Autocomplete is free; the rest open at a healing stage (see UNLOCK).
+  // Before the first harvest only Autocomplete is offered (onboarding beat 2).
+  function openPicker(state, i) {
+    S.pickPlot = i;
+    S.picker.replaceChildren(el('div', 'color:#9a97ab;letter-spacing:.15em;font-size:10px;margin-bottom:6px;', 'PLANT ON THIS PLOT'));
+    for (const k of CROP_KEYS) {
+      if (state.lifetimeHarvests < 1 && k !== 'AUTOCOMPLETE') continue;
+      const c = CROPS[k], need = UNLOCK[k], locked = state.healing < need;
+      const b = button('', locked ? 'opacity:.45;' : '', () => { if (!locked && S.h.onPlant) { S.h.onPlant(k); closePicker(); } });
+      b.disabled = locked;
+      const hint = locked ? `locked · reach ${HEALING_NAMES[need]} to unlock` : `${c.family} · ${Math.round(c.growMs / 1000)}s · ${c.answers.min}–${c.answers.max} answerflowers · ${c.pricePerAnswer} compute each`;
+      b.append(el('div', 'color:#ecebf3;', c.name), el('div', 'color:#9a97ab;font-size:9px;', hint), el('div', 'color:#9a97ab;font-size:9px;font-style:italic;', FLAVOR[k]));
+      S.picker.append(b);
+    }
+    S.picker.append(button('close', 'color:#9a97ab;', closePicker));
+    S.picker.style.display = 'block';
+  }
+  function closePicker() { S.picker.style.display = 'none'; S.pickPlot = null; }
+  // The tray is the cycle's one choice: water it (free) or play a card. Cards are locked
+  // until the first harvest; water and cards exclude each other (garden.js tend/setCard).
+  function renderTray(state, plot) {
+    S.trayPlot = plot;
+    const p = state.plots[plot] || {}, carded = !!p.promptCard, tended = !!p.tendedThisCycle;
+    S.tray.replaceChildren(el('div', 'color:#9a97ab;letter-spacing:.15em;font-size:10px;margin-bottom:6px;', 'PROMPT CARDS'));
+    const waterOff = tended || carded;
+    const water = button('', waterOff ? 'opacity:.45;' : '', () => { if (!waterOff && S.h.onTend) S.h.onTend(); });
+    water.disabled = waterOff;
+    water.append(el('div', 'color:#ecebf3;', 'tap to water, once per cycle'), el('div', 'color:#9a97ab;font-size:9px;', tended ? 'watered · +25% this cycle' : ''));
+    S.tray.append(water);
+    const locked = state.lifetimeHarvests < 1;
+    for (const k of Object.keys(PROMPT_CARDS)) {
+      const off = locked || tended || carded;
+      const b = button('', off ? 'opacity:.45;' : '', () => { if (!off && S.h.onCard) S.h.onCard(k); });
+      b.disabled = off;
+      b.append(el('div', 'color:#ecebf3;', CARD_COPY[k][0]), el('div', 'color:#9a97ab;font-size:9px;font-style:italic;', CARD_COPY[k][1]));
+      S.tray.append(b);
+    }
+    S.tray.append(button('close', 'color:#9a97ab;', closeTray));
+    S.tray.style.display = 'block';
+  }
+  function closeTray() { S.tray.style.display = 'none'; S.trayPlot = null; }
+  function memo(i) { S.memo.textContent = MEMOS[i]; S.memo.style.display = 'block'; S.memoUntil = performance.now() + MEMO_MS; }
+  function hover(text, x, y) { if (!text) { S.hover.style.display = 'none'; return; } S.hover.textContent = text; S.hover.style.left = `${x + 12}px`; S.hover.style.top = `${y + 12}px`; S.hover.style.display = 'block'; }
+  function status(text) { S.status.textContent = text; }
+  function render(state, t) {
+    const pending = Object.values(state.basket).reduce((a, b) => a + b, 0);
+    const earn = Object.keys(state.basket).reduce((a, k) => a + state.basket[k] * CROPS[k].pricePerAnswer, 0);
+    S.basketEl.textContent = `basket · ${pending} answerflowers · ${earn} compute`;
+    S.sell.disabled = pending === 0;
+    S.sell.style.opacity = pending ? '1' : '.45';
+    const nxt = RINGS.find(r => r.size === state.ring + 1);
+    S.expand.textContent = nxt ? `${state.ring}×${state.ring} → ${nxt.size}×${nxt.size}: ${nxt.cost} compute` : 'ring complete';
+    S.expand.disabled = !nxt || state.compute < nxt.cost;
+    S.expand.style.opacity = S.expand.disabled ? '.45' : '1';
+    const q = Math.floor(t / (QUOTE_MS / 1000));
+    // NEIGHBORS has 4 sets (healing 0..3) and wraps with %, so a fully Healed garden (4)
+    // reuses set 0; MEMOS has 5 entries and is indexed directly by healing stage in memo().
+    if (q !== S.quoteAt) { S.quoteAt = q; const set = NEIGHBORS[state.healing % NEIGHBORS.length]; S.quote.textContent = set[q % set.length]; }
+    if (S.memo.style.display !== 'none' && performance.now() > S.memoUntil) S.memo.style.display = 'none';
+    const tune = global.LOD && global.LOD.tier ? global.LOD.tier() : '';
+    S.tuning.textContent = `healing ${HEALING_NAMES[state.healing]} · ring ${state.ring} · compute ${state.compute} · harvests ${state.lifetimeHarvests} · pest ${state.pest.plot === null ? 'none' : 'plot ' + state.pest.plot} · ${tune}`;
+  }
+  const UI = Object.freeze({
+    attach, openPicker, closePicker, renderTray, closeTray, memo, hover, status, render,
+    MEMOS, NEIGHBORS, FLAVOR, CARD_COPY, HINTS, SAMPLES,
+    sample: (k, n) => SAMPLES[k][(n | 0) % SAMPLES[k].length],
+    tuningVisible: on => { if (S.tuning) S.tuning.style.display = on ? 'block' : 'none'; },
+  });
+  global.UI = UI;
+  if (typeof module !== 'undefined' && module.exports) module.exports = UI;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+// ---- share.js ----
+/* Hatzfarm Lite — share card (Milestone L5; PLAN-LITE.md §4, §6).
+ *
+ * Standalone module. Sets ONE frozen global: `Share`.
+ *   <script src="share.js"><\/script>   (after flora.js, crops.js)
+ * Works in the browser and in node: attaches to globalThis and to module.exports.
+ * Read-only over state: nothing here mutates the save or owns game timers.
+ *
+ *   Share.render(state)        → 1200×630 canvas (null without a DOM)
+ *   Share.export(state)        → PNG data URL
+ *   Share.attach(host, getState) → injects a bottom-left "share" button into host
+ */
+(function (global) {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const MONO = 'ui-monospace,SFMono-Regular,Consolas,monospace';
+  const W = 1200, H = 630;
+  const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
+  const cropsOf = () => global.Crops;
+  const floraOf = () => global.Flora;
+
+  // Lifetime compute = balance + every ring the player has bought (expand is the only spend).
+  function lifetimeCompute(state) {
+    const C = cropsOf(), ring = num(state.ring, 2);
+    const spent = C ? C.RINGS.filter(r => r.size <= ring).reduce((n, r) => n + r.cost, 0) : 0;
+    return num(state.compute, 0) + spent;
+  }
+  function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+  function render(state) {
+    const doc = global.document;
+    if (!doc || !state) return null;
+    const cv = doc.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d'); c.lineCap = 'round'; c.lineJoin = 'round';
+    const C = cropsOf(), F = floraOf();
+    const healing = Math.max(0, Math.min(4, num(state.healing, 0)));
+    const stageName = C ? C.HEALING_NAMES[healing] : 'Cracked';
+
+    c.fillStyle = '#0C0B10'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#1d1a26'; c.lineWidth = 1;
+    for (let i = 0; i < 30; i++) {
+      const x = (i * 97) % 1160 + 20, y = (i * 53) % 590 + 20, dx = (i % 2 ? 1 : -1) * (20 + i % 5 * 10), dy = (i % 3 ? 1 : -1) * (14 + i % 7 * 7);
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + dx, y); c.lineTo(x + dx, y + dy); c.stroke();
+    }
+    const v = c.createRadialGradient(600, 315, 80, 600, 315, 720); v.addColorStop(0, '#00000000'); v.addColorStop(1, '#00000099'); c.fillStyle = v; c.fillRect(0, 0, W, H);
+
+    c.textAlign = 'left';
+    c.fillStyle = '#9a97ab'; c.font = `11px ${MONO}`; c.fillText('H A T Z F A R M', 50, 46);
+    c.fillStyle = '#d9a23a'; c.font = `bold 24px ${MONO}`; c.fillText('HATZFARM LITE', 50, 78);
+    c.textAlign = 'right'; c.fillStyle = '#777186'; c.font = `10px ${MONO}`; c.fillText('plant · tend · harvest · sell', W - 50, 46);
+
+    const px = 50, py = 104, pw = W - 100, ph = 452;
+    c.fillStyle = '#16141b'; roundRect(c, px, py, pw, ph, 10); c.fill();
+    c.strokeStyle = '#302638'; roundRect(c, px + .5, py + .5, pw - 1, ph - 1, 10); c.stroke();
+
+    c.textAlign = 'center';
+    c.fillStyle = '#ecebf3'; c.font = `bold 30px ${MONO}`; c.fillText(`the ground is ${stageName}`, W / 2, py + 84);
+    const ring = num(state.ring, 2);
+    const stats = [
+      `${ring}×${ring} plots`,
+      `${num(state.lifetimeHarvests, 0)} harvests`,
+      `${Math.floor(lifetimeCompute(state))} compute earned`,
+    ];
+    c.font = `15px ${MONO}`; c.fillStyle = '#9a97ab';
+    c.fillText(stats.join('   ·   '), W / 2, py + 124);
+
+    if (F && C) {
+      const keys = C.CROP_KEYS, gap = 220, base = py + ph - 46;
+      keys.forEach((k, i) => {
+        F.drawPlant(c, { type: k, stage: 3, seed: i + 1, x: W / 2 + (i - (keys.length - 1) / 2) * gap, y: base, t: 0, scale: .62 });
+      });
+    }
+    c.strokeStyle = '#302638'; c.lineWidth = 1; c.beginPath(); c.moveTo(50, 586 - 30); c.lineTo(W - 50, 586 - 30); c.stroke();
+
+    c.textAlign = 'left'; c.fillStyle = '#777186'; c.font = `10px ${MONO}`;
+    c.fillText('a cozy idler · nothing withers, nothing dies · nature is healing', 50, 586);
+    c.font = `11px ${MONO}`; c.textAlign = 'right';
+    const b1 = 'POWERED BY HATZ', dot = '.', b2 = 'AI';
+    const w1 = c.measureText(b1).width, w2 = c.measureText(dot).width, w3 = c.measureText(b2).width;
+    const bx = W - 50 - (w1 + w2 + w3);
+    c.textAlign = 'left';
+    c.fillStyle = '#777186'; c.fillText(b1, bx, 586);
+    c.fillStyle = '#d9a23a'; c.fillText(dot, bx + w1, 586);
+    c.fillStyle = '#777186'; c.fillText(b2, bx + w1 + w2, 586);
+    return cv;
+  }
+
+  function exportPng(state) {
+    const cv = render(state);
+    return cv ? cv.toDataURL('image/png') : null;
+  }
+
+  function attach(host, getState) {
+    const doc = global.document;
+    if (!doc || !host) return null;
+    const style = doc.createElement('style');
+    style.textContent = '.shareBtn{position:absolute;left:12px;bottom:10px;pointer-events:auto;background:#16141b;color:#9a97ab;border:1px solid #302638;border-left:2px solid #d9a23a;padding:3px 9px;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;cursor:pointer;border-radius:3px}'
+      + '.shareBtn:hover{color:#ecebf3;border-color:#4fb3e8}'
+      + '@media(max-height:360px){.shareBtn{font-size:8px;bottom:6px}}';
+    doc.head.appendChild(style);
+    const btn = doc.createElement('button');
+    btn.type = 'button'; btn.className = 'shareBtn'; btn.textContent = 'SHARE';
+    btn.setAttribute('aria-label', 'download share card');
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const s = getState ? getState() : null;
+      const url = s ? exportPng(s) : null;
+      if (!url) return;
+      const a = doc.createElement('a');
+      a.href = url; a.download = 'hatzfarm-lite-card.png';
+      doc.body.appendChild(a); a.click(); a.remove();
+    });
+    host.appendChild(btn);
+    return btn;
+  }
+
+  const Share = Object.freeze({ render, export: exportPng, attach });
+  global.Share = Share;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Share;
+})(typeof window === 'undefined' ? globalThis : window);
+
+</script>
+<script>
+// ---- audio.js ----
+/* Hatzfarm Lite — synthesized soft SFX (Web Audio, no assets).
+ *
+ * PUBLIC API (frozen global `Sfx`; `Audio` would shadow window.Audio):
+ *   play(name)   'plant' | 'water' | 'harvest' | 'sell' | 'expand'. No-op when muted,
+ *                unavailable (node / no Web Audio) or before the first user gesture.
+ *   unlock()     create/resume the AudioContext; call from a user-gesture handler.
+ *   muted() / setMuted(bool) / toggle()  persisted in localStorage 'hatzfarm.lite.muted'
+ *                (never in the save).
+ */
+(function (global) {
+  'use strict';
+  const KEY = 'hatzfarm.lite.muted';
+  const AC = global.AudioContext || global.webkitAudioContext;
+  let ctx = null, master = null, isMuted = false;
+  try { isMuted = !!global.localStorage && global.localStorage.getItem(KEY) === '1'; } catch (e) { isMuted = false; }
+
+  function unlock() {
+    if (!AC) return;
+    try {
+      if (!ctx) { ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.18; master.connect(ctx.destination); }
+      if (ctx.state === 'suspended') ctx.resume();
+    } catch (e) { ctx = null; }
+  }
+  function tone(freq, at, dur, type, vol, glide) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + at;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+    if (glide) o.frequency.exponentialRampToValueAtTime(glide, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol || 0.5, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  const SOUNDS = {
+    plant() { tone(180, 0, 0.12, 'triangle', 0.5, 120); tone(320, 0.05, 0.14, 'sine', 0.3); },
+    water() { tone(900, 0, 0.18, 'sine', 0.25, 500); tone(1200, 0.07, 0.16, 'sine', 0.18, 650); },
+    harvest() { [659, 784, 988].forEach((f, i) => tone(f, i * 0.07, 0.45, 'sine', 0.35)); },
+    sell() { tone(1319, 0, 0.25, 'triangle', 0.3); tone(1760, 0.06, 0.35, 'sine', 0.25); },
+    expand() { [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.09, 0.5, 'triangle', 0.28)); }
+  };
+  function play(name) {
+    if (isMuted || !ctx || !SOUNDS[name]) return;
+    try { if (ctx.state === 'suspended') ctx.resume(); SOUNDS[name](); } catch (e) { /* audio is optional */ }
+  }
+  function setMuted(v) {
+    isMuted = !!v;
+    try { if (global.localStorage) global.localStorage.setItem(KEY, isMuted ? '1' : '0'); } catch (e) { /* ignore */ }
+    return isMuted;
+  }
+  const api = Object.freeze({ play, unlock, muted: () => isMuted, setMuted, toggle: () => setMuted(!isMuted), KEY });
+  global.Sfx = api;
+  return api;
+})(typeof window === 'undefined' ? globalThis : window);
+
+</script>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const garden=$('garden'), tokens=$('tokens'), GAP=8, TOAST_MS=3500, MOTE_S=0.9, FLARE_S=1.5, SAVE_EVERY_MS=30000;
+const layers=Object.fromEntries(['soil','plants','fx','ui'].map(id=>{const canvas=$(id);return [id,{canvas,ctx:canvas.getContext('2d')}]}));
+const clock=()=>performance.now(), WATER_S=0.6;
+let W=0,H=0,DPR=1,state=null,layout=[],flares=[],motes=[],waters=[],plotCache=null,toast='',toastUntil=0,shownStatus='';
+let pickIdx=-1,trayIdx=-1,trayKey='',last=0,lastDraw=0,uiAt=0;
+
+function compact(a,keep){let j=0;for(let k=0;k<a.length;k++)if(keep(a[k]))a[j++]=a[k];a.length=j}
+function say(msg,ms){toast=msg;toastUntil=clock()+(ms||TOAST_MS)}
+function persist(){Save.save(state)}
+function basketCount(){return Object.values(state.basket).reduce((a,b)=>a+b,0)}
+function layoutPlots(){
+  const n=state.ring, s=Math.max(44,Math.min(104,Math.floor(Math.min(W*.46,H*.56)/n)-GAP)), total=n*s+(n-1)*GAP;
+  const x0=W/2-total/2, y0=H/2-total/2+10;
+  layout=state.plots.map((_,i)=>({x:x0+(i%n)*(s+GAP),y:y0+Math.floor(i/n)*(s+GAP),s}));
+  plotCache=null;
+}
+function resize(){
+  DPR=LOD.dpr(); W=innerWidth; H=innerHeight;
+  for(const {canvas,ctx} of Object.values(layers)){canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
+  Backdrop.attach(layers.soil.ctx,{x:0,y:0,w:W,h:H,dpr:DPR});
+  plotCache=null;
+  if(state)layoutPlots();
+}
+function hitTest(e){const r=garden.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;return layout.findIndex(L=>x>=L.x&&x<L.x+L.s&&y>=L.y&&y<L.y+L.s)}
+function centre(i){const L=layout[i];return{x:L.x+L.s/2,y:L.y+L.s/2}}
+function basketXY(){return{x:W-150,y:H*0.2}}
+
+function pulseIdx(){
+  if(state.lifetimeHarvests>0)return -1;
+  if(state.plots.every(p=>p.crop===null))return 0;
+  return state.plots.findIndex(p=>Garden.isMature(p));
+}
+function drawSoil(t){
+  const {ctx}=layers.soil; ctx.clearRect(0,0,W,H);
+  Backdrop.draw(ctx,state.healing,t);
+  if(!plotCache){
+    const canvas=document.createElement('canvas');canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+    const c=canvas.getContext('2d');c.setTransform(DPR,0,0,DPR,0,0);
+    layout.forEach((L,i)=>Flora.drawPlot(c,{x:L.x+L.s/2,y:L.y+L.s/2,size:L.s,seed:i}));
+    plotCache=canvas;
+  }
+  ctx.drawImage(plotCache,0,0,W,H);
+  const p=pulseIdx();
+  if(p>=0){const c=centre(p),s=layout[p].s,a=.35+.35*Math.sin(t*3);ctx.save();ctx.strokeStyle=`rgba(217,162,58,${a})`;ctx.lineWidth=2;ctx.strokeRect(layout[p].x-3,layout[p].y-3,s+6,s+6);ctx.restore()}
+}
+function drawPlants(t){
+  const {ctx}=layers.plants; ctx.clearRect(0,0,W,H);
+  state.plots.forEach((p,i)=>{
+    if(p.crop===null)return;
+    const L=layout[i], stage=Garden.isMature(p)?3:Math.max(0,Flora.STAGE_START.findLastIndex(v=>p.progress>=v));
+    const root={x:L.x+L.s/2,y:L.y+L.s*.82};
+    Flora.drawPlant(ctx,{type:p.crop,stage,seed:i,x:root.x,y:root.y,t,scale:L.s/90});
+    if(state.pest.plot===i)Pests.draw(ctx,{x:root.x,y:root.y,size:L.s*.6});
+  });
+}
+function drawFx(t){
+  const {ctx}=layers.fx; ctx.clearRect(0,0,W,H);
+  compact(flares,f=>t-f.t0<FLARE_S);
+  for(const f of flares){const c=centre(f.i);Flora.harvestFlare(ctx,{x:c.x,y:c.y,type:f.type,t:t-f.t0,seed:f.i})}
+  compact(waters,w=>t-w.t0<WATER_S&&w.i<layout.length);
+  for(const w of waters){
+    const u=(t-w.t0)/WATER_S, L=layout[w.i], c=centre(w.i);
+    ctx.save();ctx.fillStyle=`rgba(20,14,10,${.35*(1-u)})`;ctx.fillRect(L.x,L.y,L.s,L.s);
+    ctx.strokeStyle=`rgba(120,190,255,${.7*(1-u)})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(c.x,c.y,4+u*L.s*.45,0,Math.PI*2);ctx.stroke();ctx.restore();
+  }
+  compact(motes,m=>t-m.t0<MOTE_S);
+  const b=basketXY();
+  for(const m of motes){
+    const u=(t-m.t0)/MOTE_S, e=u*u*(3-2*u), x=m.x+(b.x-m.x)*e, y=m.y+(b.y-m.y)*e-40*Math.sin(Math.PI*u);
+    if(u<0)continue;
+    ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=1-u*.5;ctx.fillStyle=Flora.COLORS[m.type][1];ctx.beginPath();ctx.arc(x,y,2.4,0,Math.PI*2);ctx.fill();ctx.restore();
+  }
+}
+function statusText(now){
+  if(toast&&now<toastUntil)return toast;
+  if(state.pest.plot!==null)return Pests.PROMPT;
+  if(state.lifetimeHarvests===0){
+    if(!state.plots.some(p=>p.crop!==null))return 'tap the glowing plot';
+    if(state.plots.some(p=>Garden.isMature(p)))return 'tap the glowing plot';
+    if(state.plots.some(p=>p.crop!==null&&!p.tendedThisCycle))return 'tap to water, once per cycle';
+    return UI.HINTS.GROW;
+  }
+  return 'plant · tend · harvest · sell at the honor box';
+}
+function hoverText(i){
+  const p=state.plots[i];
+  if(state.pest.plot===i)return Pests.LABEL;
+  if(p.crop===null)return 'empty plot';
+  const name=Crops.CROPS[p.crop].name;
+  return Garden.isMature(p)?`${name} · ready to harvest`:`${name} · growing`;
+}
+function trayKeyOf(i){const p=state.plots[i];return`${i}|${p.cycle}|${p.tendedThisCycle}|${p.promptCard}`}
+function refreshTray(){if(trayIdx>=0){UI.renderTray(state,trayIdx);trayKey=trayKeyOf(trayIdx)}}
+function closeAll(){UI.closePicker();UI.closeTray();pickIdx=-1;trayIdx=-1}
+
+function tendAt(i){
+  const r=Garden.tend(state,i);
+  if(r.ok){say('watered · +25% this cycle');waters.push({i,t0:clock()/1000});Sfx.play('water')}
+  else if(r.reason==='alreadyTended')say('already tended');
+  persist();refreshTray();
+}
+function harvestAt(i){
+  const type=state.plots[i].crop, before=state.healing, r=Garden.harvest(state,i);
+  if(!r.ok)return;
+  const t=clock()/1000, c=centre(i);
+  flares.push({i,type,t0:t});
+  Sfx.play('harvest');
+  const room=Math.max(0,LOD.caps().motes-motes.length);
+  for(let k=0;k<Math.min(r.answers,room);k++)motes.push({x:c.x,y:c.y,type,t0:t+k*.08});
+  say(`${basketCount()} answers in basket`);
+  if(state.healing>before){Backdrop.warm(state.healing);UI.memo(state.healing)}
+  if(trayIdx===i)closeAll();
+  persist();
+}
+function act(i){
+  const p=state.plots[i];
+  if(state.pest.plot===i){Garden.weed(state,i);persist();return}
+  if(p.crop===null){closeAll();pickIdx=i;UI.openPicker(state,i);return}
+  if(Garden.isMature(p)){harvestAt(i);return}
+  if(state.lifetimeHarvests<1){tendAt(i);return}
+  UI.closePicker();pickIdx=-1;trayIdx=i;UI.renderTray(state,i);trayKey=trayKeyOf(i);
+}
+function sellAll(){
+  const counts={...state.basket};
+  if(!Object.keys(counts).length)return;
+  const r=Market.sell(state,counts);
+  if(r.ok){say(`+${r.gained} compute`);Sfx.play('sell')}
+  persist();
+}
+function expandRing(){
+  const r=Garden.expand(state);
+  if(!r.ok)return;
+  Sfx.play('expand');
+  layoutPlots();closeAll();persist();
+}
+const handlers={
+  onPlant(k){if(pickIdx<0)return;const r=Garden.plant(state,pickIdx,k);if(r.ok){persist();Sfx.play('plant')}pickIdx=-1},
+  onTend(){if(trayIdx>=0)tendAt(trayIdx)},
+  onCard(k){
+    if(trayIdx<0)return;
+    const r=Garden.setCard(state,trayIdx,k);
+    if(r.ok){say(UI.CARD_COPY[k][1]);closeAll();persist()}
+    else if(r.reason==='alreadyTended'){say('already tended');refreshTray()}
+  },
+  onSell:sellAll,
+  onExpand:expandRing,
+};
+
+function tick(now){
+  const dt=last?now-last:0; last=now;
+  Garden.advance(state,dt,{active:document.visibilityState==='visible'});
+  if(window.Graduation)Graduation.check(state);
+  if(trayIdx>=0&&trayKeyOf(trayIdx)!==trayKey)refreshTray();
+  const fps=LOD.caps().fps;
+  if(now-lastDraw<1000/fps-2)return;
+  lastDraw=now;
+  const t=now/1000;
+  drawSoil(t);drawPlants(t);drawFx(t);
+  const text=statusText(now);
+  if(text!==shownStatus){shownStatus=text;UI.status(text)}
+  if(now-uiAt>=250){uiAt=now;UI.render(state,t);tokens.textContent=`${state.compute} COMPUTE`}
+}
+function frame(now){requestAnimationFrame(frame);tick(now)}
+
+let hadSave=false;try{hadSave=!!localStorage.getItem(Save.LITE_SAVE_KEY)||!!localStorage.getItem(Save.V3_SAVE_KEY)}catch(e){}
+const loaded=Save.load();
+state=loaded.state;
+UI.attach(garden,handlers);
+Share.attach(garden,()=>state);
+Backdrop.warm(state.healing);Backdrop.warm(state.healing+1);
+resize();
+const away=Date.now()-state.savedAt;
+if(away>0)Garden.advance(state,away,{active:false});
+persist();
+if(loaded.notice)say(loaded.notice,7000);
+if(/tuning/.test(location.search+location.hash))UI.tuningVisible(true);
+if(window.Lore)Lore.attach({hasSave:()=>hadSave,showStatus:t=>UI.status(t),titleEl:document.querySelector('.hud .title'),host:garden});
+if(window.Graduation)Graduation.attach({host:garden,hudEl:document.querySelector('.hud')});
+
+addEventListener('resize',resize);
+const muteBtn=$('mute');
+function showMute(){const m=Sfx.muted();muteBtn.textContent=m?'SOUND OFF':'SOUND ON';muteBtn.setAttribute('aria-pressed',String(m))}
+showMute();
+muteBtn.addEventListener('click',e=>{e.stopPropagation();Sfx.unlock();Sfx.toggle();showMute()});
+addEventListener('pointerdown',()=>Sfx.unlock(),{capture:true,passive:true});
+addEventListener('keydown',()=>Sfx.unlock(),{capture:true,passive:true});
+garden.addEventListener('click',e=>{
+  if(e.target!==garden)return;
+  const i=hitTest(e);
+  if(i<0){closeAll();return}
+  act(i);
+});
+garden.addEventListener('pointermove',e=>{
+  const i=e.target===garden?hitTest(e):-1;
+  UI.hover(i<0?null:hoverText(i),e.clientX,e.clientY);
+});
+garden.addEventListener('pointerleave',()=>UI.hover(null));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persist();else resize()});
+addEventListener('beforeunload',persist);
+addEventListener('pagehide',persist);
+setInterval(persist,SAVE_EVERY_MS);
+LOD.attach({heartbeat:()=>tick(clock())});
+last=clock();
+requestAnimationFrame(frame);
+})();
+</script>
+</body></html>

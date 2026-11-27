@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cpath%20d%3D%22M30%204%20L12%2050%20H52%20L38%2020%20Q44%2014%2050%2018%20Q44%206%2030%204Z%22%20fill%3D%22%236a60ff%22/%3E%3Cpath%20d%3D%22M30%204%20L12%2050%20H30Z%22%20fill%3D%22%234238c5%22/%3E%3Crect%20x%3D%224%22%20y%3D%2248%22%20width%3D%2256%22%20height%3D%229%22%20rx%3D%224.5%22%20fill%3D%22%234238c5%22/%3E%3Crect%20x%3D%2216%22%20y%3D%2242%22%20width%3D%2234%22%20height%3D%226%22%20fill%3D%22%23d9a23a%22/%3E%3Cpath%20d%3D%22M33%2022l2%204%204%20.6-3%202.8.8%204-3.8-2-3.8%202%20.8-4-3-2.8%204-.6z%22%20fill%3D%22%23d9a23a%22/%3E%3C/svg%3E"><title>Promptstorm — a Hatz AI survival game</title>
+<style>
+/* Hatz brand palette (Visual Identity Guidelines): Dark #110033, Snow #F5F7FF, Lavender #8F85FF, Hatz Purple #5500FF, Rose #FFB2F6, Pink #E54AFD, Lilac #D1DAFF, Deep #330099.
+   --panel/--panel2/--line/--track are derived tints of Dark toward Deep: derived, not a brand value.
+   --pen (HP/penalty/danger) and --good (pros) are functional semantic colours, kept from the original game. */
+:root{--bg:#110033;--panel:#1a0b45;--panel2:#200f52;--gold:#FFB2F6;--violet:#8F85FF;--pen:#df5d79;--ink:#F5F7FF;--muted:#8F85FF;--line:#3b2a7a;--blue:#5500FF;--track:#2a1a66;--lilac:#D1DAFF;--pink:#E54AFD;--deep:#330099;--good:#3f9b5c;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100vw;height:100vh}
+button{font:inherit;cursor:pointer}
+.hud{position:fixed;top:0;left:0;right:0;padding:10px 12px;pointer-events:none;display:flex;flex-direction:column;gap:6px}
+.xpbar{height:10px;background:var(--track);border-radius:99px;overflow:hidden;border:1px solid var(--line)}.xpbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--pink))}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pill{background:#1a0b45ee;border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px;font-weight:800;box-shadow:0 4px 12px #00000055}
+.hp{color:var(--pen)}.timer{font-size:18px;font-variant-numeric:tabular-nums}
+.stack{display:flex;gap:5px;flex-wrap:wrap}.stack span{background:#1a0b45ee;border:1px solid var(--line);border-radius:9px;padding:3px 6px;font-size:12px}
+.pausebtn{pointer-events:auto;border:1px solid var(--muted);background:#110033cc;color:var(--ink);border-radius:10px;padding:6px 10px;font-weight:800}
+.overlay{position:fixed;inset:0;background:#110033d0;backdrop-filter:blur(4px);display:none;place-items:center;padding:18px;z-index:5}
+.overlay.on{display:grid}
+.modal{position:relative;z-index:1;width:min(460px,100%);background:var(--panel2);border:1px solid var(--line);box-shadow:0 20px 60px #00000088,0 0 0 1px #8F85FF14;border-radius:20px;padding:20px;text-align:center}
+.modal h2{margin:4px 0 6px;font-size:24px;letter-spacing:-.03em}.modal p{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5}
+.emoji{font-size:40px}
+.btn{border:1px solid var(--muted);background:transparent;color:var(--ink);border-radius:12px;padding:10px 16px;font-weight:800;font-size:14px}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 6px 16px #5500FF66}
+/* focus ring: Rose on dark, always readable */
+.btn:focus-visible,.dbtn:focus-visible,.pausebtn:focus-visible,.choice:focus-visible,.lc.go:focus-visible,.hats button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.btn:not(.primary):hover,.pausebtn:hover,.dbtn:not(.on):hover{border-color:var(--ink);background:#8F85FF14}
+.choices{display:grid;gap:8px;text-align:left}
+.choice{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--ink);text-align:left}
+.choice:hover,.choice:focus{border-color:var(--muted);background:#2a1866;outline:none}
+.choice .ico{font-size:24px;width:40px;height:40px;display:grid;place-items:center;background:var(--track);border-radius:11px;flex:none}
+.choice strong{display:block;font-size:14px}.choice small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.choice i{display:block;font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35}
+.choice em{font-style:normal;font-size:11px;color:var(--muted);font-weight:800}
+#tsneW{position:relative;margin-top:6px}#tsneW .tp{position:absolute;transform:translate(-50%,-50%);font-size:17px;width:28px;height:28px;display:grid;place-items:center;background:#1a0b45dd;border:1.5px solid;border-radius:50%;cursor:help;transition:transform .12s}#tsneW .tp:hover{transform:translate(-50%,-50%) scale(1.25);z-index:2}#tsneTip{display:none;position:absolute;z-index:3;width:38%;min-width:150px;background:#1a0b45f4;border:1px solid var(--line);border-radius:10px;padding:7px 9px;text-align:left;font-size:11px;line-height:1.35;pointer-events:none;box-shadow:0 6px 20px #000a}#tsneTip b{display:block;font-size:12px}#tsneTip i{display:block;color:var(--muted);margin:2px 0}#tsne{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;}.tsl{font:700 10px ui-monospace,monospace;color:var(--muted);margin:4px 0 2px;display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:center}.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}.stat small{color:var(--muted);display:block;font-size:11px}.stat strong{font-size:20px}
+.share{display:grid;grid-template-columns:1fr auto;gap:6px;margin:8px 0}.share input{min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px;font:inherit;font-size:11px;color:var(--lilac)}
+.hint{font-size:11px;color:var(--muted);margin-top:10px}
+.diff{display:flex;gap:6px;justify-content:center;margin:2px 0 12px}
+.dbtn{flex:1;max-width:170px;border:1px solid var(--muted);background:transparent;border-radius:12px;padding:8px 10px;font-weight:800;font-size:13px;color:var(--ink)}
+.dbtn.on{border-color:var(--blue);background:var(--blue);color:#fff;box-shadow:0 6px 16px #5500FF66}
+.dbtn small{display:block;font-size:10px;font-weight:600;opacity:.85;margin-top:2px}
+.boss{position:fixed;top:64px;left:50%;transform:translateX(-50%);width:min(420px,80vw);display:none;pointer-events:none}
+.boss.on{display:block}.boss b{display:block;text-align:center;font-size:12px;color:var(--lilac)}.boss .xpbar i{background:linear-gradient(90deg,var(--pink),var(--gold))}
+.hat{width:72px;height:72px;display:block;margin:0 auto 6px;filter:drop-shadow(0 4px 14px #6a60ff88)}.tag{position:fixed;right:12px;bottom:10px;font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.1em;pointer-events:none}
+.hats{display:none;justify-content:center;gap:8px;flex-wrap:wrap;margin:-6px 0 12px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px}.hats button{width:52px;height:52px;padding:5px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}.hats button svg{width:100%;height:100%}.hats button:hover{border-color:var(--muted)}.hats button.on{border-color:var(--gold);background:#3a1a5c}.hats small{width:100%;font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.08em}
+.modal.wide{width:min(980px,100%);max-height:94vh;overflow-y:scroll;scrollbar-gutter:stable}#treeO .modal::-webkit-scrollbar{width:10px;-webkit-appearance:none}#treeO .modal::-webkit-scrollbar-track{background:var(--panel);border-radius:10px}#treeO .modal::-webkit-scrollbar-thumb{background:var(--blue);border-radius:10px;border:2px solid var(--panel)}#treeO .modal{scrollbar-color:var(--blue) var(--panel)}
+.tree{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:left}@media(max-width:720px){.tree{grid-template-columns:1fr}}
+.col h3{margin:0 0 6px;font-size:11px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}.col.now h3{color:var(--gold)}
+.lc{display:block;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;color:var(--ink);text-align:left;font-size:13px}
+.lc.pick{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}.lc.off{opacity:.33;cursor:default}.lc.go:hover,.lc.go:focus{border-color:var(--muted);background:#2a1866;outline:none}
+.lc b{font-size:15px}.lc small{color:var(--muted)}.lc .pro{color:var(--good);font-size:12px;margin-top:4px}.lc .con{color:var(--pen);font-size:12px;margin-top:2px}.lc .con.off{color:var(--muted);text-decoration:line-through}.cx{color:var(--muted);text-decoration:line-through}.lc i{display:block;font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35}
+.fg{border-left:3px solid var(--fc);border-radius:4px 14px 14px 4px;padding:4px 0 0 7px;margin-bottom:8px;background:linear-gradient(90deg,color-mix(in srgb,var(--fc) 12%,transparent),transparent 60%);transition:opacity .15s}.fg>div{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--fc);margin:0 0 5px}.fg .lc{border-color:color-mix(in srgb,var(--fc) 45%,var(--line))}.lc.fam{border-left:4px solid var(--fc)}.tree[data-hf] .fg{opacity:.3}.tree[data-hf=anthropic] .fg[data-f=anthropic],.tree[data-hf=openai] .fg[data-f=openai],.tree[data-hf=open] .fg[data-f=open]{opacity:1}
+.lc .nat{float:right;background:var(--gold);color:var(--bg);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900}
+.stack span.exp{border-color:var(--gold);color:var(--gold);box-shadow:0 0 8px #FFB2F688}.lin{color:var(--gold);font-size:12px}
+.banner{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:min(560px,90vw);background:#5500FFee;color:#fff;border-radius:14px;padding:10px 16px;font-size:13px;line-height:1.4;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}.banner.on{opacity:1}
+/* Hatz "burst": soft light rays converging on a pale Lilac glow at bottom centre, Dark -> Deep. Static, no animation (reduced-motion safe). */
+#startO,#endO{background:radial-gradient(ellipse 75% 45% at 50% 100%,#D1DAFF40,#8F85FF26 35%,transparent 72%),linear-gradient(180deg,#110033f2 0%,#1d0866f2 60%,#330099f2 100%)}
+#startO::before,#endO::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-conic-gradient(from -1.25deg at 50% 108%,#D1DAFF0f 0deg 2.5deg,transparent 2.5deg 7.5deg);-webkit-mask-image:radial-gradient(ellipse 95% 90% at 50% 108%,#000 0%,#0009 45%,transparent 85%);mask-image:radial-gradient(ellipse 95% 90% at 50% 108%,#000 0%,#0009 45%,transparent 85%)}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="xpbar"><i id="xp"></i></div>
+  <div class="row"><span class="pill" id="lvl">LV 1</span><span class="pill lin" id="lin" style="display:none"></span><span class="pill timer" id="time">0:00</span><span class="pill hp" id="hp">♥ 100</span><span class="pill" id="diffPill" style="display:none;font-size:11px"></span></div>
+  <div class="row"><div class="stack" id="stack"></div><button class="pausebtn" id="pauseBtn">❚❚</button></div>
+</div>
+<div class="tag">POWERED BY HATZ<span style="color:#FFB2F6">.</span>AI</div>
+<div class="banner" id="banner"></div>
+<div class="boss" id="bossBar"><b id="bossName">CONTEXT OVERFLOW</b><div class="xpbar"><i id="bossHp"></i></div></div>
+
+<div class="overlay on" id="startO"><div class="modal">
+  <svg class="hat" viewBox="0 0 64 64" aria-hidden="true"><path d="M30 4 L12 50 H52 L38 20 Q44 14 50 18 Q44 6 30 4Z" fill="#6a60ff"/><path d="M30 4 L12 50 H30Z" fill="#4238c5"/><rect x="4" y="48" width="56" height="9" rx="4.5" fill="#4238c5"/><rect x="16" y="42" width="34" height="6" fill="#d9a23a"/><path d="M33 22l2 4 4 .6-3 2.8.8 4-3.8-2-3.8 2 .8-4-3-2.8 4-.6z" fill="#d9a23a"/></svg><h2>Promptstorm</h2>
+  <p>You are the Hatz Harness, your abilities guard and channel a user's intent through the models that empower it. Hallucinations, doomloops and jailbreaks are closing in. Move to dodge, and your prompt stack fires on its own. Pick up token fragments to level up and pick new abilities. Hold the line for 10 minutes and the workflow ships. Secure AI, delivered.</p>
+  <div class="diff" id="diff">
+    <button class="dbtn on" data-d="easy">Easy<small>Threats scale gently</small></button>
+    <button class="dbtn" data-d="hard">Hard<small>Threat HP ramps hard after 2:00</small></button>
+  </div>
+  <button class="btn primary" id="startBtn">Start run</button>
+  <div class="hint">Move: WASD / arrows · Mouse/touch: drag anywhere · Pause: Space / Esc</div>
+  <div class="hint" id="best"></div>
+  <div class="hint">Inspired by the game <i>Magic Survival</i> by Leme</div>
+</div></div>
+<div class="overlay" id="levelO"><div class="modal"><h2>Prompt refined!</h2><p>Pick one upgrade. (Number keys work too.)</p><div class="choices" id="choices"></div></div></div>
+<div class="overlay" id="treeO"><div class="modal wide"><div class="hats" id="hats"></div><h2 id="treeTitle">Choose your lineage</h2><p id="treeSub"></p><div class="tree" id="tree"></div></div></div>
+<div class="overlay" id="pauseO"><div class="modal"><h2>Paused</h2><div class="stack" id="pauseStack" style="justify-content:center;margin:10px 0"></div><button class="btn primary" id="resumeBtn">Resume</button> <button class="btn" id="quitBtn">End run</button></div></div>
+<div class="overlay" id="endO"><div class="modal"><div class="emoji" id="endEmoji">💥</div><h2 id="endTitle">The storm got you.</h2><p id="endText"></p>
+  <div id="tsneW"><canvas id="tsne" width="420" height="230"></canvas><div id="tsneTip"></div></div><div class="tsl" id="tsneL"></div><div class="stats" id="endStats"></div>
+  <div class="share"><input id="card" readonly><button class="btn primary" id="copyBtn">Copy</button></div>
+  <button class="btn" id="againBtn">Run it back</button></div></div>
+
+<script>
+(()=>{
+'use strict';
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+const GRID=28;let gridPat=null;
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);gridPat=null}
+function gridPattern(){
+  if(gridPat)return gridPat;
+  const t=document.createElement('canvas');t.width=t.height=GRID*DPR;
+  const g=t.getContext('2d');g.scale(DPR,DPR);g.fillStyle='#24145a';g.fillRect(0,0,2,2);
+  gridPat=ctx.createPattern(t,'repeat');gridPat.setTransform(new DOMMatrix().scale(1/DPR));return gridPat;
+}
+const twC=new Map();
+function tw(str){const k=ctx.font+'|'+str;let w=twC.get(k);if(w===undefined){if(twC.size>4000)twC.clear();w=ctx.measureText(str).width;twC.set(k,w)}return w}
+const haloC={};
+function halo(c,hot){const k=c+hot;return haloC[k]||(haloC[k]=(()=>{const gr=ctx.createRadialGradient(0,0,0,0,0,170);gr.addColorStop(0,c+(hot?'44':'24'));gr.addColorStop(1,c+'00');return gr})())}
+addEventListener('resize',resize);resize();
+const $c=new Map(),$=id=>{let e=$c.get(id);if(!e)$c.set(id,e=document.getElementById(id));return e};
+const rand=(a,b)=>a+Math.random()*(b-a), TAU=Math.PI*2;
+const WIN_TIME=600, PROJ_SPEED=380, PROMPT_WORDS=['task','query','cite','get','make'], MAX_SPELLS=5, MAX_PASSIVES=6;
+const pick=a=>a[(Math.random()*a.length)|0];
+const fmtTime=t=>{t=Math.floor(t);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+// difficulty: 'easy' = legacy scaling (1+t/75). 'hard' = same until 2:00, then scales with
+// average player DPS growth (~15*(1+t/60)^2, quadratic from bolt levels + dmg/cd passives + extra
+// spells), anchored at t=120 where both curves equal 2.6x — so time-to-kill stays roughly
+// constant instead of shrinking. Reaches ~35x at 10:00 vs 9x on easy.
+let DIFF=localStorage.getItem('ps_diff')==='hard'?'hard':'easy';
+const hpScale=t=>DIFF==='hard'&&t>120?2.6*Math.pow((1+t/60)/3,2):1+t/75;
+
+// ---------- ability definitions ----------
+// lore = what the term actually means; desc = what it does in game
+const SPELLS={
+  bolt:{ico:'✳️',name:'Prompt',max:5,lore:'A minimum-token expression of intent. Say less, mean more.',
+    desc:l=>l===0?'Fires short, precise words at the nearest threat.':`Sharper wording: +1 word per cast, +damage${l>=3?', words pierce':''}.`},
+  orbit:{ico:'🛡️',name:'Grounding',max:6,lore:'Anchoring answers to real sources so the model can\'t drift into fiction.',
+    desc:l=>l===0?'Source documents orbit you and knock back anything that gets close.':'+1 cited source in orbit, +damage.'},
+  strike:{ico:'🔎',name:'Retrieval',max:6,evo:{at:5,ico:'📚',name:'Knowledge Base',lore:'A curated library of sources: every passage it retrieves gets a citation set in stone.',desc:'EVOLVED: each retrieval strike leaves a plinth with a book on it, which casts chain-of-thought from where it stands.'},lore:'Fetching the exact passage you need from a pile of documents, instead of guessing.',
+    desc:l=>l===0?'Pulls an evidence page down onto a random threat.':l===4?'Evolves into Knowledge Base: strikes leave plinths that cast chain-of-thought.':'+1 lookup per search, searches more often.'},
+  nova:{ico:'🧰',name:'Tool Call',max:6,lore:'When words aren\'t enough, the model runs real code: a calculator, a search, an API.',
+    desc:l=>l===0?'Every few seconds, executes a function that blasts everything around you away.':'Better tooling: wider blast, +damage, runs more often.'},
+  chain:{ico:'🔗',name:'Chain-of-Thought',max:6,lore:'Reasoning step by step, so each conclusion follows from the one before it.',
+    desc:l=>l===0?'A line of reasoning that jumps from threat to threat.':'+2 reasoning steps, +damage.'},
+  temp:{ico:'🔥',name:'Temperature',max:6,lore:'The randomness dial. Turn it up and output gets hot, wild and unpredictable.',
+    desc:l=>l===0?'Raise the heat: a chaotic aura that burns anything nearby.':'Higher temperature: bigger aura, +damage.'},
+  grep:{ico:'🔦',name:'grep',max:6,evo:{at:5,ico:'✂️',name:'sed',lore:'A stream editor: instead of just finding the junk, it rewrites it away. Search and replace with no mercy.',desc:'EVOLVED: a wider double beam that searches and replaces. Heavy damage, and anything left under 20% HP is deleted.'},
+    lore:'Searching text for a pattern. Point it at a haystack and it finds every needle.',
+    desc:l=>l===0?'Fires a beam that greps for special characters and damages every threat it passes through.':l===4?'Evolves into sed: a wider double beam that deletes weakened threats.':'Longer beam, +damage, fires more often.'},
+  route:{ico:'🧭',name:'Prompt Routing',max:6,lore:'Sending each request to whatever can handle it best, instead of one-size-fits-all.',
+    desc:l=>l===0?'A homing request that routes itself to the toughest threat on screen. Your Prompt words home in too, and each level adds one more Prompt word.':'+1 Prompt word per cast, +damage, routes more often.'},
+  sub:{ico:'🤖',name:'Subagent',max:6,lore:'A delegated agent with its own context window. It takes a task, works it alone and reports back.',
+    desc:l=>l===0?'A subagent orbits you and fires its own prompts at nearby threats.':l===2?'The subagent learns grep: it fires its own search beam.':l===4?'The subagent learns chain-of-thought: its reasoning jumps between threats.':'Faster prompts, +damage.'},
+  refute:{ico:'🧪',name:'Refutation',max:5,req:{chain:2,grep:1,route:1},lore:'Refutation runs make complex reasoning more durable.',
+    desc:l=>l===0?'FUSION (needs Chain-of-Thought LV2, grep, Routing): a reasoning chain that re-checks itself, rebounding back along its path, fanning out in multiple directions (+1 direction per level). Rebound hits heal you, and routed requests survive one more block.':'+1 step, +1 direction, +damage, rebounds hit harder and heal more.'},
+  rag:{ico:'📚',name:'RAG',max:5,req:{strike:6,grep:6},lore:'Retrieval-Augmented Generation: look up what you know, then say it better. Every answer stands on sources.',
+    desc:l=>l===0?'FUSION (needs Knowledge Base LV6, sed LV6): replaces Retrieval and grep/sed. A black hole orbits you. Anything weakened is pulled in and shrinks to nothing. Every few absorptions, it discharges a line of reasoning.':'+pull range and speed, the hole takes tougher threats, discharges hit harder.'},
+  wiki:{ico:'🌌',name:'Embedding',max:5,req:{bolt:5,grep:6},lore:'Embedding: meaning becomes geometry. Every prompt is a point in a space no one can picture, and nearby points mean the same thing. The projector knows where everything lives — and it feeds.',
+    desc:l=>l===0?'FUSION (needs Prompt LV5, grep LV6): replaces Prompt and grep. A living embedding orbits you — points of light connected by tensors. Anything weakened to half health is seized by the nearest point and vampirically drained: streaks of material sucked out, the target shrinking until nothing is left.':'More points in the projection, faster orbit, harder drains.'},
+};
+const reqOk=k=>{const r=SPELLS[k].req;return !r||Object.keys(r).every(q=>sl(q)>=r[q])};
+const spD=(k,l)=>{const d=SPELLS[k];return d.evo&&l>=d.evo.at?{...d,...d.evo,desc:()=>d.evo.desc}:d};
+const PASSIVES={
+  speed:{ico:'⚡',name:'Efficient Inference',max:5,lore:'Same answer, fewer FLOPs.',desc:()=>'+12% move speed.'},
+  magnet:{ico:'🧲',name:'Longer Context',max:5,lore:'The model can hold more in mind at once.',desc:()=>'+35% token pickup radius.'},
+  hp:{ico:'❤️',name:'RLHF',max:5,lore:'Human feedback that teaches the model to take a hit and stay helpful.',desc:()=>'+25 max HP and heal 25.'},
+  cd:{ico:'⏱️',name:'Batching',max:5,lore:'Processing many requests together instead of one at a time.',desc:()=>'-8% ability cooldowns.'},
+  dmg:{ico:'💪',name:'More Parameters',max:5,lore:'A bigger network. Brute force, but it works.',desc:()=>'+15% damage.'},
+  area:{ico:'🌐',name:'Attention Span',max:5,lore:'Attention lets every token look at every other one. More reach, more impact.',desc:()=>'+12% ability area.'},
+  soc2:{ico:'🔒',name:'SOC 2 Type 2',max:5,lore:'Audited security controls. Hatz has the certification, and now so do you.',desc:()=>'Take 12% less contact damage.'},
+  msp:{ico:'🤝',name:'MSP Partner',max:5,lore:'Hatz reaches businesses through the managed service providers they already trust.',desc:()=>'+20% token value from every pickup.'},
+  regen:{ico:'🩹',name:'Self-Correction',max:5,lore:'Rereading its own output and fixing mistakes.',desc:()=>'Regenerate 0.6 HP/s.'},
+  cls:{ico:'🏷️',name:'Context Classification',max:5,lore:'Working out what kind of request this is before deciding how to answer it.',desc:()=>'+12% damage against the threat type you\'ve cleared most.'},
+  compact:{ico:'🗜️',name:'Compaction',max:5,lore:'Squeezing a long conversation into a summary so the important parts still fit.',desc:()=>'Nearby tokens merge into bigger ones. +10% token value.'},
+};
+// ---------- Hatz tree (all four granted at Lv1 on LV 5; raise one to Lv2 at LV 12/20/30/40) ----------
+const HATZ=[
+  {id:'activate',ico:'🚀',name:'Activate',lore:'Bring more AI usage under Hatz.',desc:l=>'Every '+(l>1?8:12)+'s, every ability you own fires at once.'},
+  {id:'spaces',ico:'🗂️',name:'Spaces',lore:'Stores policies, answers questions, remembers decisions, and runs the routine jobs to maintain them.',desc:l=>l>1?'Every 12s, opens a 33% larger Space for 11s. Inside it: +30% damage, faster cooldowns, and routine jobs deal 1.6× damage each second.':'Every 15s, opens a Space for 8s. Inside it: +30% damage, faster cooldowns, and routine jobs damage threats each second.'},
+  {id:'automodel',ico:'🎛️',name:'Automodel',lore:'Reads every message and sends it to the right model, spending only the credits the job needs.',desc:l=>'Lv1: cancels the first con of each lineage pick. Lv2: cancels both.'+(l?' (now: '+(l>1?'both':'first')+')':'')},
+  {id:'autotool',ico:'🛠️',name:'Autotool',lore:'Tools picked for you, every time. Switch it off only if you really know better.',desc:l=>l>1?'When 7+ threats close in, a Tool Call fires on its own (2.5s cooldown).':'When 10+ threats close in, a Tool Call fires on its own (4s cooldown).'},
+];
+const HZ=id=>HATZ.find(h=>h.id===id), HATZ_LV=[5,12,20,30,40], hzl=id=>S.hz[id]||0;
+const STORY={ico:'📖',name:'Perpetual Story',lore:'Four agents orbit you and cast every spell you know.'},STORY_T=20,STORY_DMG=.5,STORY_TIME_LEFT=()=>S.story?Math.ceil(S.story.t)+'s left':STORY_T+'s';
+function newStory(){return{t:STORY_T,a:0,dT:1,bots:[[150,80,0,0,1.3],[110,170,.9,1.6,-1],[200,120,2.1,3.1,.8],[90,60,-.5,4.7,-1.6]].map(([ax,by,tl,ph,w])=>({ax,by,tl,ph,w,x:S.p.x,y:S.p.y,cds:Object.fromEntries(Object.keys(S.cds).map(k=>[k,Math.random()]))}))}}
+const DIRECTIVES=['continue the story','raise the stakes','introduce a twist','never conclude','add a chapter','consult the other agents'];
+const THREAT_INFO={
+  halluc:'HALLUCINATION: confident, plausible, completely made up.',
+  noise:'NOISE: junk tokens. Fast and weak, and there are always more.',
+  drift:'MODEL DRIFT: the world changed and the training data didn\'t.',
+  jail:'JAILBREAK: a prompt built to talk the model out of its rules. Guardrails exist for a reason. Tough.',
+};
+// RECITAL PLAYLIST — also called songs, song lyrics, speeches, or source texts.
+// Edit this list to add a piece. See games/promptstorm/RECITALS.md.
+// Entries play in list order, word by word; each finishes before the next starts.
+// Keep words in `text`, not a hand-built word array. Whitespace is ignored.
+// Template: { title: 'Display title', text: `Paste the complete supplied/public-domain text here.` },
+const PROMPT_TEXTS = [
+  {
+    title: "Gangsta's Paradise",
+    text: `As I walk through the valley of the shadow of death I take a look at my life and realize there's
+nothin' left 'Cause I've been blastin' and laughin' so long that Even my momma thinks that my mind
+is gone But I ain't never crossed a man that didn't deserve it Me be treated like a punk, you know
+that's unheard of You better watch how you talkin' and where you walkin' Or you and your homies
+might be lined in chalk I really hate to trip, but I gotta loc As they croak, I see myself in the
+pistol smoke Fool, I'm the kinda G the little homies wanna be like On my knees in the night, sayin'
+prayers in the streetlight Been spendin' most their lives Livin' in a gangsta's paradise Been
+spendin' most their lives Livin' in a gangsta's paradise Keep spendin' most our lives Livin' in a
+gangsta's paradise Keep spendin' most our lives Livin' in a gangsta's paradise Look at the situation
+they got me facing I can't live a normal life, I was raised by the street So I gotta be down with
+the hood team Too much television watchin', got me chasing dreams I'm a educated fool with money on
+my mind Got my ten in my hand and a gleam in my eye I'm a loc'd out gangsta, set trippin' banger And
+my homies is down, so don't arouse my anger Fool, death ain't nothin' but a heart beat away I'm
+livin' life do or die, what can I say? I'm 23 now but will I live to see 24? The way things is going
+I don't know Tell me why are we so blind to see That the ones we hurt are you and me? Been spendin'
+most their lives Livin' in a gangsta's paradise Been spendin' most their lives Livin' in a gangsta's
+paradise Keep spendin' most our lives Livin' in a gangsta's paradise Keep spendin' most our lives
+Livin' in a gangsta's paradise Power and the money, money and the power Minute after minute, hour
+after hour Everybody's runnin', but half of them ain't lookin' It's going on in the kitchen, but I
+don't know what's cookin' They say I gotta learn, but nobody's here to teach me If they can't
+understand it, how can they reach me? I guess they can't, I guess they won't I guess they front,
+that's why I know my life is out of luck, fool Been spendin' most their lives Livin' in a gangsta's
+paradise Been spendin' most their lives Livin' in a gangsta's paradise Keep spendin' most our lives
+Livin' in a gangsta's paradise Keep spendin' most our lives Livin' in a gangsta's paradise Tell me
+why are we so blind to see That the ones we hurt are you and me? Tell me why are we so blind to see
+That the ones we hurt are you and me?`
+  },
+  {
+    title: "Oops!… I Did It Again",
+    text: `eah, yeah, yeah, yeah, yeah, yeah Yeah, yeah, yeah, yeah, yeah, yeah I think I did it again I made
+you believe we're more than just friends Oh, baby It might seem like a crush But it doesn't mean
+that I'm serious 'Cause to lose all my senses That is just so typically me Oh, baby, baby Oops, I
+did it again I played with your heart Got lost in the game Oh, baby, baby Oops, you think I'm in
+love That I'm sent from above I'm not that innocent You see my problem is this I'm dreaming away
+Wishing that heroes, they truly exist I cry watching the days Can't you see I'm a fool in so many
+ways? But to lose all my senses That is just so typically me Oh, baby, oh Oops, I did it again I
+played with your heart Got lost in the game Oh, baby, baby Oops, you think I'm in love That I'm sent
+from above I'm not that innocent Yeah, yeah, yeah, yeah, yeah, yeah Yeah, yeah, yeah All aboard
+Britney, before you go, there's something I want you to have Oh, it's beautiful, but wait a minute,
+isn't this? Yeah, yes it is But I thought the old lady dropped it into the ocean in the end Well,
+baby, I went down and got it for ya Aw, you shouldn't have Oops, I did it again to your heart Got
+lost in this game, oh, baby Oops, you (oops, you) think that I'm sent from above I'm not that
+innocent Oops, I did it again I played with your heart Got lost in the game Oh, baby, baby Oops, you
+think I'm in love That I'm sent from above I'm not that innocent Oops, I did it again I played with
+your heart Got lost in the game Oh, baby, baby Oops, you think I'm in love That I'm sent from above
+I'm not that innocent`
+  },
+  {
+    title: "Lafayette — Guns and Ships",
+    text: `How does a ragtag volunteer army in need of a shower Somehow defeat a global superpower? How do we
+emerge victorious from the quagmire? Leave the battlefield, waving Betsy Ross' flag higher? Yo,
+turns out we have a secret weapon An immigrant, you know and love, who's unafraid to step in He's
+constantly confusin', confoundin' the British henchmen Ev'ryone give it up for America's favorite
+fighting Frenchman Lafayette! I'm takin' this horse by the reins makin' Redcoats redder with
+bloodstains Lafayette! And I'm never gonna stop until I make 'em Drop and burn 'em up and scatter
+their remains, I'm Lafayette! Watch me engagin' 'em! Escapin' 'em! Enragin' 'em! I'm- Lafayette! I
+go to France for more funds Lafayette! I come back with more guns And ships And so the balance
+shifts We rendezvous with Rochambeau, consolidate their gifts We can end this war at Yorktown, cut
+them off at sea, but For this to succeed, there is someone else we need I know Hamilton! Sir, he
+knows what to do in a trench Ingenuitive and fluent in French, I mean- Hamilton! Sir, you're gonna
+have to use him eventually What's he gonna do on the bench, ami? Hamilton! No one has more
+resilience Or matches my practical tactical brilliance Hamilton You wanna fight for your land back?
+Hamilton! I need my right-hand man back! get ya right-hand man, back You know you gotta get ya
+right-hand man back I mean you gotta put some thought Into the letter but the sooner, the better To
+get your right-hand man back Alexander Hamilton Troops are waiting in the field for you If you join
+us right now, together we can turn the tide Oh, Alexander Hamilton I have soldiers that will yield
+for you If we manage to get this right They'll surrender by early light The world will never be the
+same, Alexander`
+  },
+  {
+    title: "Gettysburg Address",
+    text: `Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived
+in Liberty, and dedicated to the proposition that all men are created equal. Now we are engaged in a
+great civil war, testing whether that nation, or any nation so conceived and so dedicated, can long
+endure. We are met on a great battle-field of that war. We have come to dedicate a portion of that
+field, as a final resting place for those who here gave their lives that that nation might live. It
+is altogether fitting and proper that we should do this. But, in a larger sense, we can not
+dedicate—we can not consecrate—we can not hallow—this ground. The brave men, living and dead, who
+struggled here, have consecrated it, far above our poor power to add or detract. The world will
+little note, nor long remember what we say here, but it can never forget what they did here. It is
+for us the living, rather, to be dedicated here to the unfinished work which they who fought here
+have thus far so nobly advanced. It is rather for us to be here dedicated to the great task
+remaining before us—that from these honored dead we take increased devotion to that cause for which
+they gave the last full measure of devotion—that we here highly resolve that these dead shall not
+have died in vain—that this nation, under God, shall have a new birth of freedom—and that government
+of the people, by the people, for the people, shall not perish from the earth.`
+  },
+  {
+    title: "Waltzing Matilda — original lyrics",
+    text: `Oh! there once was a swagman camped in the Billabong, Under the shade of a Coolibah tree; And he
+sang as he looked at the old billy boiling, Who'll come a-waltzing Matilda with me. Who'll come
+a-waltzing Matilda, my darling, Who'll come a-waltzing Matilda with me? Waltzing Matilda and leading
+a water-bag, Who'll come a-waltzing Matilda with me? Down came a jumbuck to drink at the water-hole,
+Up jumped the swagman and grabbed him in glee; And he sang as he put him away in the tucker-bag,
+You'll come a-waltzing Matilda with me! Who'll come a-waltzing Matilda, my darling, Who'll come
+a-waltzing Matilda with me? Waltzing Matilda and leading a water-bag, Who'll come a-waltzing Matilda
+with me? Down came the squatter a-riding his thoroughbred; Down came policemen—one, two, and three.
+Whose is the jumbuck you've got in the tucker-bag? You'll come a-waltzing Matilda with me. Who'll
+come a-waltzing Matilda, my darling, Who'll come a-waltzing Matilda with me? Waltzing Matilda and
+leading a water-bag, Who'll come a-waltzing Matilda with me? But the swagman, he up and he jumped in
+the water-hole, Drowning himself by the Coolibah tree; And his ghost may be heard as it sings in the
+Billabong, Who'll come a-waltzing Matilda with me? Who'll come a-waltzing Matilda, my darling,
+Who'll come a-waltzing Matilda with me? Waltzing Matilda and leading a water-bag, Who'll come
+a-waltzing Matilda with me?`
+  },
+  {
+    title: "Hamlet — To be, or not to be",
+    text: `To be, or not to be: that is the question: Whether 'tis nobler in the mind to suffer The slings and
+arrows of outrageous fortune, Or to take arms against a sea of troubles, And by opposing end them?
+To die: to sleep; No more; and by a sleep to say we end The heart-ache and the thousand natural
+shocks That flesh is heir to, 'tis a consummation Devoutly to be wish'd. To die, to sleep; To sleep:
+perchance to dream: ay, there's the rub; For in that sleep of death what dreams may come When we
+have shuffled off this mortal coil, Must give us pause: there's the respect That makes calamity of
+so long life; For who would bear the whips and scorns of time, The oppressor's wrong, the proud
+man's contumely, The pangs of despised love, the law's delay, The insolence of office and the spurns
+That patient merit of the unworthy takes, When he himself might his quietus make With a bare bodkin?
+who would fardels bear, To grunt and sweat under a weary life, But that the dread of something after
+death, The undiscover'd country from whose bourn No traveller returns, puzzles the will And makes us
+rather bear those ills we have Than fly to others that we know not of? Thus conscience does make
+cowards of us all; And thus the native hue of resolution Is sicklied o'er with the pale cast of
+thought, And enterprises of great pith and moment With this regard their currents turn awry, And
+lose the name of action.—Soft you now! The fair Ophelia! Nymph, in thy orisons Be all my sins
+remember'd.`
+  },
+  {
+    title: "Hamlet — What a piece of work is a man",
+    text: `I have of late—but wherefore I know not—lost all my mirth, forgone all custom of exercises; and
+indeed it goes so heavily with my disposition that this goodly frame, the earth, seems to me a
+sterile promontory; this most excellent canopy, the air, look you, this brave o'erhanging firmament,
+this majestical roof fretted with golden fire, why, it appears no other thing to me than a foul and
+pestilent congregation of vapours. What a piece of work is a man! how noble in reason! how infinite
+in faculty! in form and moving how express and admirable! in action how like an angel! in
+apprehension how like a god! the beauty of the world! the paragon of animals! And yet, to me, what
+is this quintessence of dust? man delights not me: no, nor woman neither, though by your smiling you
+seem to say so.`
+  },
+  {
+    title: "Supertramp — The Logical Song",
+    text: `When I was young, it seemed that life was so wonderful
+A miracle, oh, it was beautiful, magical
+And all the birds in the trees, well they'd be singing so happily
+Oh, joyfully, oh, playfully watching me
+But then they sent me away to teach me how to be sensible
+Logical, oh, responsible, practical
+And then they showed me a world where I could be so dependable
+Oh, clinical, oh, intellectual, cynical
+There are times when all the world's asleep
+The questions run too deep
+For such a simple man
+Won't you please, please tell me what we've learned?
+I know it sounds absurd
+Please tell me who I am
+I said, now, watch what you say, they'll be calling you a radical
+A liberal, oh, fanatical, criminal
+Oh, won't you sign up your name? We'd like to feel you're acceptable
+Respectable, oh, presentable, a vegetable
+Oh, take, take, take it, yeah
+But at night, when all the world's asleep
+The questions run so deep
+For such a simple man
+Won't you please (oh, won't you tell me)
+Please tell me what we've learned? (Can you hear me?)
+I know it sounds absurd (oh, won't you tell me)
+Please tell me who I am
+Who I am, who I am, who I am`
+  },
+  {
+    title: "The Buggles — Video Killed the Radio Star",
+    text: `I heard you on the wireless back in fifty two
+Lying awake intent at tuning in on you
+If I was young it didn't stop you coming through
+Oh a oh
+They took the credit for your second symphony
+Rewritten by machine on new technology
+And now I understand the problems you can see
+Oh a oh
+I met your children
+Oh a oh
+What did you tell them?
+Video killed the radio star
+Video killed the radio star
+Pictures came and broke your heart
+Oh, a, a, a, oh
+And now we meet in an abandoned studio
+We hear the playback and it seems so long ago
+And you remember the jingles used to go
+Oh-a oh
+You were the first one
+Oh-a oh
+You were the last one
+Video killed the radio star
+Video killed the radio star
+In my mind and in my car, we can't rewind we've gone to far
+Oh-a-aho oh
+Oh-a-aho oh
+Video killed the radio star
+Video killed the radio star
+In my mind and in my car, we can't rewind we've gone too far
+Pictures came and broke your heart
+Put down the blame on VCR
+Oh, you are a radio star
+You are a radio star
+Video killed the radio star
+Video killed the radio star
+Video killed the radio star
+Video killed the radio star
+Video killed the radio star
+Video killed the radio star
+Video killed the radio star
+Video killed the radio star`
+  },
+  {
+    title: 'The Beatles — I Am the Walrus',
+    text: `I am he
+As you are he
+As you are me
+And we are all together
+See how they run like pigs from a gun
+See how they fly
+I'm crying
+Sitting on a corn flake
+Waiting for the van to come
+Corporation T-shirt, stupid bloody Tuesday
+Man you've been a naughty boy
+You let your face grow long
+I am the egg man
+They are the egg men
+I am the walrus
+Goo goo g'joob
+Mister City policeman sitting
+Pretty little policemen in a row
+See how they fly like Lucy in the sky
+See how they run
+I'm crying
+I'm crying
+I'm crying
+I'm crying
+Yellow matter custard
+Dripping from a dead dog's eye
+Crabalocker fishwife, pornographic priestess
+Boy, you've been a naughty girl
+You let your knickers down
+I am the egg man
+They are the egg men
+I am the walrus
+Goo goo g'joob
+Sitting in an English garden
+Waiting for the sun
+If the sun don't come you get a tan
+From standing in the English rain
+I am the egg man, (Now good sir, what are you?)
+They are the egg men, (A poor man, made tame to fortune's blows)
+I am the walrus
+Goo goo g'joob
+Goo goo goo g'joob
+Expert, texpert choking smokers
+Don't you think the joker laughs at you?
+(Ho ho ho, hee hee hee, hah hah hah)
+See how they smile like pigs in a sty
+See how they snide
+I'm crying
+Semolina Pilchard
+Climbing up the Eiffel tower
+Elementary penguin singing
+Hare Krishna
+Man, you should have seen them kicking Edgar Allen Poe
+I am the egg man
+They are the egg men
+I am the walrus
+Goo goo g'joob g'goo goo g'joob
+Goo goo a'joob g'goo goo g'joob, g'goo
+Joob! Joob! Joob!
+Joob! Joob! Joob!
+Joob! Joob! Joob! Joob! Joob!
+Joob! Joob!
+Joob! Joob!`
+  },
+].map(({title, text}) => ({title, words: text.trim().split(/\s+/)}));
+// Recitals are power-ups: each 🎤 pickup starts the next piece in playlist order.
+// While a piece plays, Prompt fires faster, adds 2 words per cast, and recites it word by word.
+const RECITAL_EVERY=40, RECITAL_FIRST=20;
+function startRecital(){
+  // Random piece from the playlist, never the same piece twice in a row (S.recitalPiece = last piece played).
+  const n=PROMPT_TEXTS.length,last=S.recitalPiece;let piece=Math.floor(Math.random()*n);
+  if(n>1&&piece===last)piece=(last+1+Math.floor(Math.random()*(n-1)))%n;
+  const source=PROMPT_TEXTS[piece];
+  S.recital={piece,pos:0};S.recitalTitle=source.title;
+  S.recitalPiece=piece;
+  announce('RECITAL POWER-UP: '+source.title,3);
+}
+// At max level, Prompt also recites the playlist nonstop (no boost) when no power-up recital is active.
+function nextPromptWord(){
+  const r=S.recital;
+  if(!r){
+    if(sl('bolt')<SPELLS.bolt.max&&!sl('wiki'))return null;
+    const m=S.maxRec||(S.maxRec={piece:0,pos:0}),w=PROMPT_TEXTS[m.piece].words,word=w[m.pos++];
+    if(m.pos>=w.length){m.pos=0;m.piece=(m.piece+1)%PROMPT_TEXTS.length}
+    return word;
+  }
+  const words=PROMPT_TEXTS[r.piece].words,word=words[r.pos++];
+  if(r.pos>=words.length){S.recital=null;S.recitalTitle=null;announce('Recital complete — encore soon',2)}
+  return word;
+}
+
+// ---------- model lineage (real model-family names; stats are game balance, not real benchmarks) ----------
+const LINEAGE=[
+  {id:'anthropic',tier:1,name:'Anthropic',sub:'Constitutional · Defense',ico:'🧭',lore:'Trained against a written constitution. Values first, velocity second.',joke:'Will politely decline to die.',pros:['+25 max HP','10% damage reduction','+10% Grounding damage'],cons:[{t:'−8% move speed',m:{speed:-.08}},{t:'−10% damage',m:{dmg:-.1}}],mods:{maxhp:25,dr:.1,orbit:.1}},
+  {id:'openai',tier:1,name:'OpenAI',sub:'Scale · Attack',ico:'📈',lore:'Bet on scale, then bet on it again.',joke:'Ships first, reads the docs later.',pros:['+15% damage','−10% cooldowns'],cons:[{t:'−10% pickup radius',m:{magnet:-.1}},{t:'−10 max HP',m:{maxhp:-10}}],mods:{dmg:.15,cd:-.1}},
+  {id:'open',tier:1,name:'Open-weight',sub:'Community · Speed',ico:'🧩',lore:'Weights on the internet and a thousand forks by Friday.',joke:'Free as in weights. Some assembly required.',pros:['+15% move speed','4 upgrade cards per level'],cons:[{t:'−15 max HP',m:{maxhp:-15}},{t:'−10% damage',m:{dmg:-.1}}],mods:{speed:.15,cards:1}},
+  {id:'google',tier:1,name:'Google',sub:'Search · Growth',ico:'🔍',lore:'Indexed everything first, then started learning from it.',joke:'Invented the transformer. Still in beta.',pros:['+20% XP from tokens','Each level-up heals 10 HP'],cons:[{t:'−10% damage',m:{dmg:-.1}},{t:'−10 max HP',m:{maxhp:-10}}],mods:{xp:.2},hook:'google'},
+  {id:'haiku',tier:2,family:'anthropic',name:'Haiku',ico:'🍃',lore:'Small and quick. Says it in seventeen syllables.',joke:'Brief. Calm. Unhurt.',pros:['Grace: 1.2s invulnerable after each hit','+20% max HP'],cons:[{t:'−20% damage',m:{dmg:-.2}},{t:'−15% pickup radius',m:{magnet:-.15}}],mods:{hpPct:.2},hook:'haiku'},
+  {id:'sonnet',tier:2,family:'anthropic',name:'Sonnet',ico:'🎼',lore:'Balanced and dependable. Fourteen lines of competence.',joke:'The one everyone actually uses.',pros:['+1 level to every ability you own','15% damage reduction'],cons:[{t:'−10% damage',m:{dmg:-.1}},{t:'−10% move speed',m:{speed:-.1}}],mods:{dr:.15},hook:'sonnet'},
+  {id:'opus',tier:2,family:'anthropic',name:'Opus',ico:'🎻',lore:'The big one. Built like a data centre, with the bill to match.',joke:'Magnificent. Also, have you seen the bill?',pros:['+60 max HP','25% damage reduction'],cons:[{t:'−25% move speed',m:{speed:-.25}},{t:'+20% cooldowns',m:{cd:.2}}],mods:{maxhp:60,dr:.25}},
+  {id:'luna',tier:2,family:'openai',name:'Luna',ico:'🌙',lore:'Lightweight, low latency, rapid fire. Answers before you finish asking.',joke:'Light footprint, many hits.',pros:['−25% cooldowns','+15% area'],cons:[{t:'−20% max HP',m:{hpPct:-.2}},{t:'−15% pickup radius',m:{magnet:-.15}}],mods:{cd:-.25,area:.15}},
+  {id:'terra',tier:2,family:'openai',name:'Terra',ico:'🌍',lore:'The middle tier. Steady, sensibly priced, rarely dramatic.',joke:'Grounded. Then cratered.',pros:['+30% damage','+10% area'],cons:[{t:'−10% move speed',m:{speed:-.1}},{t:'+10% cooldowns',m:{cd:.1}}],mods:{dmg:.3,area:.1}},
+  {id:'sol',tier:2,family:'openai',name:'Sol',ico:'☀️',lore:'High temperature. Bright, loud, slightly scorched.',joke:'Runs hot. Ask the data centre.',pros:['+2 Temperature levels','Temperature damage ×3','+60% damage','+25% area'],cons:[{t:'Overheat: lose 1 HP/s',hk:'overheat'},{t:'−15% max HP',m:{hpPct:-.15}},{t:'−20% move speed',m:{speed:-.2}}],mods:{dmg:.6,area:.25},hook:'sol'},
+  {id:'qwen',tier:2,family:'open',name:'Qwen',ico:'🐉',lore:'A generalist with a very large phrasebook.',joke:'Knows a little about everything, in 119 languages.',pros:['+30% move speed','7 ability slots instead of 5'],cons:[{t:'−20% damage',m:{dmg:-.2}},{t:'−15% max HP',m:{hpPct:-.15}}],mods:{speed:.3,slots:2}},
+  {id:'minimax',tier:2,family:'open',name:'MiniMax',ico:'⚡',lore:'Minimum parameters awake, maximum tool calls out.',joke:'Does the most with the least. Bills accordingly.',pros:['+15% move speed','Tool Call fires twice','Enemies drop 2× tokens'],cons:[{t:'Prompt cooldown +40%',m:{boltcd:.4}},{t:'−15 max HP',m:{maxhp:-15}}],mods:{speed:.15},hook:'minimax'},
+  {id:'deepseek',tier:2,family:'open',name:'DeepSeek',ico:'🐋',lore:'Many specialists, only a few awake at once.',joke:'Mixture of experts. Mostly the cheap ones.',pros:['+20% move speed','Every 20s one ability becomes the expert: 3× damage'],cons:[{t:'Other abilities −20% damage',m:{rest:-.2}},{t:'−10% area',m:{area:-.1}}],mods:{speed:.2},hook:'deepseek'},
+  {id:'gemma',tier:2,family:'google',name:'Gemma',ico:'💎',lore:'Small open weights from a very large lab.',joke:'Fits on a laptop. Learns like a server farm.',pros:['+35% XP from tokens','+25% pickup radius'],cons:[{t:'−20% max HP',m:{hpPct:-.2}},{t:'−15% damage',m:{dmg:-.15}}],mods:{xp:.35,magnet:.25}},
+  {id:'carbon',tier:3,native:'google',name:'Carbon',ico:'⚫',lore:'Google’s deepest thinker. Saved for the hard problems.',joke:'Four bonds per atom. One bonus pick per four levels.',pros:['+20% all stats','+20% XP from tokens','Every 4th level-up grants a bonus upgrade pick'],cons:[],mods:{all:.2,xp:.2},hook:'carbon'},
+  {id:'argon',tier:2,family:'google',name:'Argon',ico:'🟣',lore:'Google’s first of the new generation. Long jobs, longer answers.',joke:'Noble. Unreactive. Quietly compounding.',pros:['Compounding: +2% XP from tokens per level reached (max +60%)','+10% area'],cons:[{t:'−20% damage',m:{dmg:-.2}},{t:'−15% pickup radius',m:{magnet:-.15}}],mods:{area:.1},hook:'argon'},
+  {id:'fable',tier:3,native:'anthropic',name:'Fable',ico:'📖',lore:'Frontier class. Writes the ending first.',joke:'Every enemy has a redemption arc.',pros:['+20% all stats','15% damage reduction','Narrative: a story-ring pulse; threats it finishes fight for you for 5s'],cons:[],mods:{all:.2,dr:.15},hook:'fable'},
+  {id:'astra',tier:3,native:'openai',name:'Astra',ico:'✨',lore:'Frontier class, with a very long throw.',joke:'Aim for the stars. Hit everything.',pros:['+25% all stats','+20% damage','Starfall: stars strike every threat on screen every 8s'],cons:[],mods:{all:.25,dmg:.2},hook:'astra'},
+  {id:'glm',tier:3,native:'open',name:'GLM',ico:'🌌',lore:'Frontier class. Reads the whole repo before you finish the sentence.',joke:'General Language Model. Specific about winning.',pros:['+25% move speed','+50% pickup radius','+2 upgrade slots (1 ability, 1 passive)','Long Context: +0.1% damage per token collected'],cons:[],mods:{speed:.25,magnet:.5,slots:1,pslots:1},hook:'glm'},
+  {id:'neon',tier:2,family:'google',name:'Neon',ico:'💡',lore:'Mid-priced. Most of Carbon’s depth in less time.',joke:'Glows brighter with every level. Hard to look at by LV 40.',pros:['+25% XP from tokens','Level Flash: every level-up blasts every threat on screen'],cons:[{t:'−15% damage',m:{dmg:-.15}},{t:'−10% max HP',m:{hpPct:-.1}}],mods:{xp:.25},hook:'neon'},
+];
+// google was #d65ad6 (too close to brand Pink #E54AFD); now a yellow distinct from anthropic orange, openai blue, open green
+const FAM_COL={anthropic:'#e0875a',openai:'#4fb3e8',open:'#3f9b5c',google:'#e3d24f'};
+const LIN=id=>LINEAGE.find(l=>l.id===id), TIERS={1:{name:'Family'},2:{name:'Model',lv:8},3:{name:'Frontier',lv:20}};
+const ALL=['dmg','area','speed','magnet','hpPct'];
+const conOff=(L,i)=>i<hzl('automodel');
+function M(k){if(k in S.mc)return S.mc[k];let s=0;for(const id of S.lin){const L=LIN(id),m=L.mods;let v=m[k]||0;if(m.all){if(ALL.includes(k))v+=m.all;if(k==='cd')v-=m.all}L.cons.forEach((c,i)=>{if(!conOff(L,i)&&c.m&&c.m[k])v+=c.m[k]*(L.tier===2&&S.native?.5:1)});s+=v}return S.mc[k]=s}
+const linPath=()=>S.lin.map(id=>LIN(id).name).join(' › ')+(S.native?' ★':'')+(S.hz&&Object.keys(S.hz).length?' + '+Object.keys(S.hz).map(id=>HZ(id).name+' '+hzl(id)).join('/'):'');
+
+// ---------- enemy types ----------
+const CLU={halluc:{a:.4,n:'plausible nonsense'},noise:{a:2.1,n:'junk tokens'},drift:{a:3.7,n:'stale knowledge'},jail:{a:5.2,n:'adversarial'},boss:{a:0,n:'boss'}};
+const cluA=t=>CLU[t].a+S.t*.012;
+const ETYPES={
+  halluc:{r:13,hp:6,spd:62,dmg:8,xp:1,col:'#ff8098',ch:'?'},
+  noise:{r:10,hp:4,spd:105,dmg:6,xp:1,col:'#ffb35c',ch:'~'},
+  jail:{r:19,hp:32,spd:46,dmg:14,xp:3,col:'#8b79ed',ch:'!'},
+  drift:{r:15,hp:16,spd:72,dmg:10,xp:2,col:'#4fb3e8',ch:'≈'},
+  boss:{r:42,hp:900,spd:52,dmg:25,xp:40,col:'#a59cff',ch:'∞'},
+};
+const BOSSES=[['CONTEXT OVERFLOW','Too much input. The window spills over and the model forgets how the conversation started.'],
+['THE DOOMLOOP','An agent stuck repeating the same action forever, burning tokens and going nowhere.'],
+['MODEL COLLAPSE','A model trained on its own output, getting blander and stranger with every generation.'],
+['THE BENCHMARK','A test everyone optimizes for until it stops measuring anything real.']];
+
+let S, keys={}, joy=null, raf=0, last=0;
+function newState(){return{
+  running:false,paused:false,over:false,t:0,
+  p:{x:0,y:0,r:14,hp:100,maxhp:100,hurt:0,face:0},
+  enemies:[],gems:[],shots:[],fx:[],slime:[],texts:[],pickups:[],
+  lvl:1,xp:0,kills:0,tokens:0,
+  spells:{bolt:1},passives:{},
+  cds:{grep:0,bolt:0,strike:0,nova:0,chain:0,temp:0,route:0,refute:0,sub:0,subg:0,subc:0},orbitA:0,subA:0,plinths:[],plinthT:0,ragA:0,ragX:null,ragY:null,ragQ:0,ragAnn:false,wiki:null,wikiAnn:false,
+  hz:{},hzN:0,hzT:{activate:12,spaces:4,autotool:0,job:0,merge:0},space:null,kt:{},topT:null,story:null,recital:null,recitalT:RECITAL_FIRST,
+  lin:[],mc:{},hk:{},native:false,iframe:0,expert:null,expertT:0,mmEcho:0,narrT:3,starT:8,allies:[],ctx:0,treeTier:0,god:false,
+  spawnAcc:0,seen:{},nextBoss:180,bossesKilled:0,boss:null,pendingLevels:0,shake:0,
+}}
+
+// derived stats
+const pl=k=>S.passives[k]||0, sl=k=>S.spells[k]||0;
+const inSpace=()=>S.space&&(S.p.x-S.space.x)**2+(S.p.y-S.space.y)**2<S.space.r**2;
+const dmgMul=()=>(1+0.15*pl('dmg'))*Math.max(.1,1+M('dmg'))*(1+S.ctx)*(inSpace()?1.3:1), cdMul=()=>Math.max(.3,Math.pow(0.92,pl('cd'))*(1+M('cd'))*(inSpace()?.75:1)), areaMul=()=>(1+0.12*pl('area'))*(1+M('area'));
+const speed=()=>(S.slime.some(b=>(b.x-S.p.x)**2+(b.y-S.p.y)**2<(b.r+S.p.r*.6)**2)?.6:1)*150*(1+0.12*pl('speed'))*(1+M('speed')), magnet=()=>70*(1+0.35*pl('magnet'))*Math.max(.2,1+M('magnet'));
+const maxSpells=()=>MAX_SPELLS+M('slots'), maxPassives=()=>MAX_PASSIVES+M('pslots');
+const srcMul=src=>(src==='orbit'?1+M('orbit'):1)*(src==='temp'&&S.hk.sol?3:1)*(S.hk.deepseek&&SPELLS[src]?(src===S.expert?3:1+M('rest')):1);
+function recalcHp(){const p=S.p,o=p.maxhp;p.maxhp=Math.round((100+25*pl('hp')+M('maxhp'))*(1+M('hpPct')));p.hp=Math.max(1,Math.min(p.maxhp,p.hp+p.maxhp-o))}
+const HATS=[
+ {id:'wizard',n:'Wizard hat',p:[['M30 4 L12 50 H52 L38 20 Q44 14 50 18 Q44 6 30 4Z',0],['M30 4 L12 50 H30Z',1],['M4 52.5a4.5 4.5 0 0 1 4.5-4.5h47a4.5 4.5 0 0 1 0 9h-47a4.5 4.5 0 0 1-4.5-4.5z',1],['M16 42h34v6H16z',2],['M33 22l2 4 4 .6-3 2.8.8 4-3.8-2-3.8 2 .8-4-3-2.8 4-.6z',2]]},
+ {id:'cowboy',n:'Cowboy hat',p:[['M20 46 Q18 24 26 22 Q32 28 38 22 Q46 24 44 46Z',0],['M4 46 Q14 54 32 52 Q50 54 60 46 Q56 58 32 58 Q8 58 4 46Z',1],['M20 41h24v5H20z',2]]},
+ {id:'tophat',n:'Top hat',p:[['M18 10h28v38H18z',0],['M8 48h48a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8z',1],['M18 37h28v8H18z',2]]},
+ {id:'cap',n:'Baseball cap',p:[['M14 50 Q14 24 34 24 Q52 24 52 50Z',0],['M42 44 H62 Q62 53 44 53 H40Z',1],['M34 19a3.5 3.5 0 1 0 .01 0z',2],['M14 44h38v5H14z',1]]},
+ {id:'cat',n:'Cat ears',p:[['M12 52 L13 18 L31 42Z',0],['M52 52 L51 18 L33 42Z',0],['M17 44 L17 29 L26 41Z',2],['M47 44 L47 29 L38 41Z',2],['M10 48h44a3 3 0 0 1 0 8H10a3 3 0 0 1 0-8z',1]]},
+ {id:'viking',n:'Viking helmet',p:[['M14 50 Q14 20 32 20 Q50 20 50 50Z',0],['M12 43h40v8H12z',1],['M30 24h4v20h-4z',1],['M15 40 Q0 38 3 14 Q9 30 19 32Z',2],['M49 40 Q64 38 61 14 Q55 30 45 32Z',2]]}];
+const HCOL=['#6a60ff','#4238c5','#d9a23a'];
+let hatSel=HATS.find(h=>h.id===localStorage.getItem('ps_hat'))||HATS[0];
+HATS.forEach(h=>h.p=h.p.map(([d,r])=>[d,r,new Path2D(d)]));
+const hatSvg=h=>`<svg viewBox="0 0 64 64" aria-hidden="true">${h.p.map(([d,r])=>`<path d="${d}" fill="${HCOL[r]}"/>`).join('')}</svg>`;
+const modalOn=()=>$('levelO').classList.contains('on')||$('treeO').classList.contains('on');
+const DEBUG=/[?&]debug\b/.test(location.search);
+const needXp=()=>Math.floor(5+S.lvl*2.2+Math.pow(S.lvl,1.45));
+
+// ---------- input ----------
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();keys[k]=true;
+  if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
+  if((k===' '||k==='escape')&&S.running&&!S.over&&!modalOn())togglePause();
+  if($('levelO').classList.contains('on')&&['1','2','3','4'].includes(k)){const b=$('choices').children[+k-1];if(b)b.click()}
+  else if($('treeO').classList.contains('on')&&['1','2','3','4'].includes(k)){const b=$('tree').querySelectorAll('[data-id]')[+k-1];if(b)b.click()}
+  if(DEBUG&&S.running&&!S.over&&!modalOn()){if(k==='x'){S.xp=needXp();gainXp(0)}if(k==='p'&&!S.story)S.pickups.push({x:S.p.x,y:S.p.y,kind:'story'});if(k==='g'){S.god=!S.god;announce('debug: god mode '+(S.god?'on':'off'),2)}}
+  if(k==='enter'&&$('startO').classList.contains('on'))start();
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('blur',()=>{keys={};if(S.running&&!S.paused&&!S.over)togglePause()});
+cv.addEventListener('pointerdown',e=>{joy={id:e.pointerId,sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(joy&&joy.id===e.pointerId){joy.x=e.clientX;joy.y=e.clientY}});
+const endJoy=e=>{if(joy&&joy.id===e.pointerId)joy=null};
+cv.addEventListener('pointerup',endJoy);cv.addEventListener('pointercancel',endJoy);
+
+// ---------- flow ----------
+function start(){
+  S=newState();
+  ['startO','endO','pauseO','levelO'].forEach(id=>$(id).classList.remove('on'));
+  $('bossBar').classList.remove('on');updateHud();openTree(1);
+}
+function begin(){
+  S.running=true;S.p.hp=S.p.maxhp;
+  for(let i=0;i<8;i++)spawnEnemy('halluc');
+  last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+  updateHud();
+}
+function togglePause(){
+  S.paused=!S.paused;$('pauseO').classList.toggle('on',S.paused);
+  if(S.paused)$('pauseStack').innerHTML=stackHtml();
+  else{last=performance.now();keys={}}
+}
+$('startBtn').onclick=start;$('againBtn').onclick=start;
+$('pauseBtn').onclick=()=>{if(S.running&&!S.over&&!modalOn())togglePause()};
+$('resumeBtn').onclick=togglePause;
+$('quitBtn').onclick=()=>{$('pauseO').classList.remove('on');S.paused=false;endRun(false)};
+$('copyBtn').onclick=async()=>{const i=$('card');try{await navigator.clipboard.writeText(i.value);$('copyBtn').textContent='Copied!'}catch(e){i.select()}};
+
+// ---------- spawning ----------
+function spawnEnemy(type,boss){
+  const T=ETYPES[type],a=boss?Math.random()*TAU:cluA(type)+(Math.random()+Math.random()+Math.random()-1.5)*.55,d=Math.hypot(W,H)/2+60;
+  const scale=hpScale(S.t); // hp scaling over time (difficulty-dependent)
+  const e={type,x:S.p.x+Math.cos(a)*d,y:S.p.y+Math.sin(a)*d,r:T.r,hp:T.hp*(boss?1+S.bossesKilled*0.8:scale),spd:T.spd*(1+Math.min(.35,S.t/1200)),dmg:T.dmg,xp:T.xp,col:T.col,ch:T.ch,kx:0,ky:0,flash:0,boss:!!boss,hitBy:{},ph:Math.random()*9,st:0};if(type==='drift'&&!boss)e.ch=pick(['CNN','NBC','CBS','BBC','NYT','WSJ']);
+  e.maxhp=e.hp;S.enemies.push(e);return e;
+}
+function spawnTick(dt){
+  const t=S.t, rate=1.2+t/14+Math.pow(t/90,2); // enemies per second
+  S.spawnAcc+=rate*dt;
+  while(S.spawnAcc>=1&&S.enemies.length<420){
+    S.spawnAcc--;
+    const r=Math.random();
+    let type='halluc';
+    if(t>40&&r<0.25)type='noise';
+    if(t>90&&r>0.82)type='drift';
+    if(t>150&&r>0.93)type='jail';
+    if(!S.seen[type]){S.seen[type]=1;announce('Incoming — '+THREAT_INFO[type])}
+    spawnEnemy(type);
+  }
+  // swarm burst every 60s
+  if(Math.floor(t/60)!==Math.floor((t-dt)/60)&&t>5){
+    const a0=Math.random()*TAU,n=20+Math.floor(t/20);
+    for(let i=0;i<n;i++){const e=spawnEnemy('noise');const a=a0+i/n*TAU,d=Math.hypot(W,H)/2+40;e.x=S.p.x+Math.cos(a)*d;e.y=S.p.y+Math.sin(a)*d}
+    text(S.p.x,S.p.y-60,'SWARM INCOMING','#ff7f9f',1.6,18);
+  }
+  if(t>=S.nextBoss&&!S.boss){
+    S.boss=spawnEnemy('boss',true);S.nextBoss+=180;
+    const B=BOSSES[S.bossesKilled%BOSSES.length];$('bossName').textContent=B[0];announce('Incoming boss: '+B[0]+'. '+B[1],10);$('bossBar').classList.add('on');
+    text(S.p.x,S.p.y-70,'⚠ BOSS ⚠','#8F85FF',2,22);
+  }
+}
+
+// ---------- combat helpers ----------
+function hurt(e,amt,kb,fromX,fromY,src){
+  if(e.dead)return;
+  amt*=(S.botDmg||1)*dmgMul()*srcMul(src)*(pl('cls')&&e.type===S.topT?1+.12*pl('cls'):1);e.hp-=amt;e.flash=0.08;
+  if(kb&&!e.boss){const dx=e.x-fromX,dy=e.y-fromY,l=Math.hypot(dx,dy)||1;e.kx+=dx/l*kb;e.ky+=dy/l*kb}
+  if(S.texts.length<80)text(e.x+rand(-6,6),e.y-e.r,Math.round(amt),'#F5F7FF',0.5,12);
+  if(e.hp<=0)kill(e,src);
+}
+function kill(e,src){
+  e.dead=true;e.ragPull=false;e.wikiPull=false;S.kills++;S.kt[e.type]=(S.kt[e.type]||0)+1;if(!S.topT||S.kt[e.type]>S.kt[S.topT])S.topT=e.type;
+  S.gems.push({x:e.x,y:e.y,v:e.xp,big:e.xp>=3});
+  if(S.hk.minimax)S.gems.push({x:e.x+6,y:e.y+6,v:e.xp,big:e.xp>=3});
+  if(src==='narr'&&!e.boss&&S.allies.length<40)S.allies.push({x:e.x,y:e.y,r:e.r,ch:e.ch,life:5,hitT:0});
+  if(e.boss){
+    S.boss=null;S.bossesKilled++;$('bossBar').classList.remove('on');
+    S.pickups.push({x:e.x,y:e.y,kind:'chest'});if(!S.story)S.pickups.push({x:e.x+40,y:e.y,kind:'story'});burst(e.x,e.y,'#8F85FF',30);S.shake=0.5;
+  }else if(!S.story&&S.t>60&&Math.random()<(e.type==='jail'?.01:.0008)&&!S.pickups.some(k=>k.kind==='story'))S.pickups.push({x:e.x,y:e.y,kind:'story'});
+  else if(Math.random()<0.006)S.pickups.push({x:e.x,y:e.y,kind:Math.random()<.5?'heal':'magnet'});
+  burst(e.x,e.y,e.col,e.boss?0:5);
+}
+const bannerQ=[];let bannerBusy=false;function announce(msg,sec=7){bannerQ.push([msg,sec]);if(!bannerBusy)nextBanner()}
+function nextBanner(){const b=$('banner'),n=bannerQ.shift();if(!n){bannerBusy=false;return}bannerBusy=true;b.textContent=n[0];b.classList.add('on');setTimeout(()=>{b.classList.remove('on');setTimeout(nextBanner,400)},n[1]*1000)}
+function burst(x,y,col,n){for(let i=0;i<n;i++){const a=Math.random()*TAU,s=rand(40,160);S.fx.push({k:'p',x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.4,max:.4,col})}}
+function text(x,y,s,col,life,size){S.texts.push({x,y,s,col,life,max:life,size})}
+const COT_WORDS='the wonderful thing about tiggers is that tiggers are a wonderful thing'.split(' ');
+function cotWord(e,i){if(i<COT_WORDS.length&&S.texts.length<90)text(e.x+rand(-10,10),e.y-e.r-14,COT_WORDS[i],'#D1DAFF',0.8,13)}
+function cotChain(x,y,r0,jumps,dmg,hop,src,seen=new Set(),first){let cur=first||nearest(x,y,r0,seen),i=0;const pts=[[x,y]],hit=[];while(cur&&jumps-->0){seen.add(cur);hit.push(cur);pts.push([cur.x,cur.y]);hurt(cur,dmg,0,0,0,src);cotWord(cur,i++);cur=nearest(cur.x,cur.y,hop,seen)}return{pts,hit}}
+function nearest(x,y,maxD,skip){let best=null,bd=maxD*maxD;for(const e of S.enemies){if(e.dead||(skip&&skip.has(e)))continue;const d=(e.x-x)**2+(e.y-y)**2;if(d<bd){bd=d;best=e}}return best}
+function makeShot(x,y,ang,o){return{x,y,word:o.word||pick(PROMPT_WORDS),vx:Math.cos(ang)*PROJ_SPEED,vy:Math.sin(ang)*PROJ_SPEED,r:o.r,dmg:o.dmg*(S.botDmg||1),life:o.life,pierce:o.pierce,hit:new Set(),col:o.col,tgt:o.tgt}}
+function tryHit(e,key,cd,fn){if(S.t-(e.hitBy[key]||0)>cd){e.hitBy[key]=S.t;fn()}}
+function countNear(x,y,r){let n=0;for(const e of S.enemies)if(!e.dead&&(e.x-x)**2+(e.y-y)**2<r*r)n++;return n}
+function onScreen(e){return Math.abs(e.x-S.p.x)<W/2+20&&Math.abs(e.y-S.p.y)<H/2+20}
+
+// ---------- abilities ----------
+// o: optional origin {x,y,cds} for Perpetual Story robots (skip orbit/plinths/sub/temp, no recital words, no heal)
+function castSpells(dt,o){
+  const bot=!!o,p=o||S.p,C=bot?o.cds:S.cds,cm=cdMul(),am=areaMul();
+  for(const k in C)C[k]-=dt;
+  // bolt
+  if(sl('bolt')&&C.bolt<=0){
+    const L=sl('bolt'),tgt=nearest(p.x,p.y,520);
+    if(tgt){
+      const rec=!bot&&!!S.recital,R=sl('route')||0,n=L+R+(rec?2:0),base=Math.atan2(tgt.y-p.y,tgt.x-p.x),hm=R?tgt:null;
+      for(let i=0;i<n;i++){const a=base+(i-(n-1)/2)*0.16;S.shots.push(makeShot(p.x,p.y,a,{word:bot?null:nextPromptWord(),r:8*am,dmg:9+L*3,life:1.7,pierce:L>=4?2:1,col:'#3f9b5c',tgt:hm}))}
+      C.bolt=Math.max(.25,0.85-L*0.06)*cm*(1+M('boltcd'))*(rec?.5:1);
+    }
+  }
+  // orbit
+  if(!bot&&sl('orbit')){
+    const L=sl('orbit'),n=L+1,R=70*am,spd=2.6+L*0.25;S.orbitA+=spd*dt;
+    for(let i=0;i<n;i++){
+      const a=S.orbitA+i/n*TAU,ox=p.x+Math.cos(a)*R,oy=p.y+Math.sin(a)*R;
+      for(const e of S.enemies){if(e.dead)continue;if((e.x-ox)**2+(e.y-oy)**2<(e.r+11*am)**2)tryHit(e,'orbit',.35,()=>{hurt(e,6+L*3,90,p.x,p.y,'orbit')})}
+    }
+  }
+  // knowledge base plinths
+  if(!bot){S.plinthT-=dt;for(const q of S.plinths){q.life-=dt;if((q.cd-=dt)<=0){const L=sl('strike')||5,c=cotChain(q.x,q.y,300*am,1+L,8+L*3,150*am,'strike');if(c.hit.length)S.fx.push({k:'bolt',pts:c.pts,life:.22,max:.22});q.cd=Math.max(.9,2.2-L*.15)*cm}}S.plinths=S.plinths.filter(q=>q.life>0)}
+  // strike
+  if(sl('strike')&&C.strike<=0){
+    const L=sl('strike'),vis=S.enemies.filter(e=>!e.dead&&onScreen(e));
+    for(let i=0;i<L&&vis.length;i++){
+      const e=vis.splice(Math.floor(Math.random()*vis.length),1)[0];
+      const R=46*am;S.fx.push({k:'strike',x:e.x,y:e.y,r:R,life:.35,max:.35});if(!bot&&L>=5&&S.plinthT<=0&&S.plinths.length<4){S.plinths.push({x:e.x,y:e.y,life:6+(L-5)*3,max:6+(L-5)*3,cd:.4});S.plinthT=2}
+      for(const o of S.enemies)if(!o.dead&&(o.x-e.x)**2+(o.y-e.y)**2<(R+o.r)**2)hurt(o,18+L*6,0,0,0,'strike');
+    }
+    C.strike=Math.max(.6,2.2-L*0.2)*cm;
+  }
+  // nova
+  const nova=()=>novaBlast(sl('nova'),bot?p:null);
+  if(sl('nova')&&C.nova<=0){nova();C.nova=Math.max(1.4,4-sl('nova')*0.35)*cm;if(!bot&&S.hk.minimax)S.mmEcho=.3}
+  if(!bot&&S.mmEcho>0&&(S.mmEcho-=dt)<=0&&sl('nova'))nova();
+  // chain
+  if(sl('chain')&&C.chain<=0){
+    const L=sl('chain'),{pts,hit}=cotChain(p.x,p.y,420,2+L*2,12+L*5,170*am,'chain');
+    if(hit.length){
+      S.fx.push({k:'bolt',pts,life:.22,max:.22});
+      C.chain=Math.max(.7,2.4-L*0.2)*cm;
+    }
+  }
+  // subagent: orbiting helper with its own prompt, grep and chain
+  if(!bot&&sl('sub')){
+    const L=sl('sub');S.subA+=(1.4+L*.1)*dt;
+    const sx=p.x+Math.cos(S.subA)*105*am,sy=p.y+Math.sin(S.subA)*105*am;S.subX=sx;S.subY=sy;
+    if(C.sub<=0){const t=nearest(sx,sy,420);if(t){const a=Math.atan2(t.y-sy,t.x-sx);S.shots.push(makeShot(sx,sy,a,{r:7*am,dmg:7+L*3,life:1.5,pierce:1,col:'#FFB2F6'}));C.sub=Math.max(.5,1.3-L*.1)*cm}}
+    if(L>=3&&C.subg<=0){const t=nearest(sx,sy,380);if(t){const a=Math.atan2(t.y-sy,t.x-sx),len=260*am,dx=Math.cos(a),dy=Math.sin(a);
+      for(const e of S.enemies){if(e.dead)continue;const rx=e.x-sx,ry=e.y-sy,u=rx*dx+ry*dy;if(u<0||u>len)continue;if(Math.abs(rx*dy-ry*dx)<10*am+e.r)hurt(e,8+L*3,40,sx,sy,'sub')}
+      S.fx.push({k:'beam',x:sx,y:sy,a,len,w:10*am,life:.35,max:.35,sed:false,seed:Math.random()*100|0});C.subg=Math.max(1.4,3-L*.2)*cm}}
+    if(L>=5&&C.subc<=0){const{pts,hit}=cotChain(sx,sy,320,2+L,9+L*3,150*am,'sub');if(hit.length){
+      S.fx.push({k:'bolt',pts,life:.22,max:.22});C.subc=Math.max(1.2,2.8-L*.2)*cm}}
+  }
+  // refutation: chain that re-checks itself on the way back
+  if(sl('refute')&&C.refute<=0){
+    const L=sl('refute'),N=1+L,D=(16+L*6)*(N>1?.75:1),seen=new Set(),sec=Array(N).fill(null),sd=Array(N).fill(440*440);
+    for(const e of S.enemies){if(e.dead)continue;const d=(e.x-p.x)**2+(e.y-p.y)**2,k=Math.floor(((Math.atan2(e.y-p.y,e.x-p.x)+TAU)%TAU)/TAU*N)%N;if(d<sd[k]){sd[k]=d;sec[k]=e}}
+    let fired=0;for(const st of sec){if(!st||seen.has(st))continue;
+      const{pts,hit}=cotChain(p.x,p.y,440,3+L,D,190*am,'refute',seen,st);
+      let n=0;for(const e of hit.slice().reverse()){if(e.dead)continue;hurt(e,D*(.5+L*.1),0,0,0,'refute');pts.push([e.x,e.y]);n++}
+      if(!bot)S.p.hp=Math.min(S.p.maxhp,S.p.hp+n*(.4+L*.15)/Math.sqrt(N));S.fx.push({k:'bolt',pts,life:.3,max:.3});fired++}
+    if(fired)C.refute=Math.max(1.2,3.2-L*0.3)*cm;
+  }
+  // prompt routing: homing shot at the toughest visible threat
+  if(sl('route')&&C.route<=0){
+    const L=sl('route'),vis=S.enemies.filter(e=>!e.dead&&onScreen(e)).sort((a,b)=>b.hp-a.hp);
+    if(vis.length){for(let i=0;i<Math.ceil(L/2);i++){const t=vis[i%vis.length],a=Math.atan2(t.y-p.y,t.x-p.x)+rand(-.8,.8);S.shots.push(makeShot(p.x,p.y,a,{r:9*am,dmg:22+L*8,life:2.2,pierce:1+(sl('refute')?1:0),col:'#4fb3e8',tgt:t}))}
+      C.route=Math.max(.8,2.6-L*0.25)*cm}
+  }
+  // grep / sed beam
+  if(sl('grep')&&C.grep<=0){
+    const L=sl('grep'),sed=L>=SPELLS.grep.evo.at,tgt=nearest(p.x,p.y,560);
+    if(tgt){
+      const base=Math.atan2(tgt.y-p.y,tgt.x-p.x),len=(380+L*40)*am,w=(sed?26:14)*am;
+      for(const a of sed?[base,base+Math.PI]:[base]){
+        const dx=Math.cos(a),dy=Math.sin(a);
+        for(const e of S.enemies){if(e.dead)continue;const rx=e.x-p.x,ry=e.y-p.y,t=rx*dx+ry*dy;if(t<0||t>len)continue;if(Math.abs(rx*dy-ry*dx)<w+e.r){hurt(e,sed?30+L*6:10+L*4,60,p.x,p.y,'grep');if(sed&&!e.dead&&!e.boss&&e.hp<e.maxhp*.2){e.hp=0;kill(e,'grep')}}}
+        S.fx.push({k:'beam',x:p.x,y:p.y,a,len,w,life:.9,max:.9,sed,seed:Math.random()*100|0});
+      }
+      C.grep=Math.max(.9,2.4-L*0.2)*cm;
+    }
+  }
+  // temp field
+  if(!bot&&S.recitalTitle){ctx.save();ctx.font='12px ui-monospace,monospace';ctx.textAlign='center';ctx.fillStyle='#8F85FF';ctx.fillText('RECITING: '+S.recitalTitle,W/2,H-24,W-30);ctx.restore()}
+  if(!bot&&sl('temp')){
+    const L=sl('temp'),R=(60+L*12)*am;
+    if(C.temp<=0){for(const e of S.enemies)if(!e.dead&&(e.x-p.x)**2+(e.y-p.y)**2<(R+e.r)**2)hurt(e,3+L*2,0,0,0,'temp');C.temp=0.4}
+  }
+}
+
+const NOVA_LABELS=['calc()','search()','run_code()','fetch()','sql()'];
+function novaBlast(L,o){
+  const p=o||S.p,R=(110+L*18)*areaMul();S.fx.push({k:'ring',x:p.x,y:p.y,r:R,life:.4,max:.4,col:'#8F85FF'});text(p.x,p.y-34,pick(NOVA_LABELS),'#8F85FF',.6,13);
+  for(const e of S.enemies)if(!e.dead&&(e.x-p.x)**2+(e.y-p.y)**2<(R+e.r)**2)hurt(e,14+L*6,520+L*60,p.x,p.y,'nova');
+  const n=20;for(let i=0;i<n;i++)S.fx.push({k:'tool',x:p.x,y:p.y,a:i/n*TAU+rand(-.1,.1),r:R,ch:'🔨🔧🪛'.match(/./gu)[i%3],life:.6,max:.6});
+}
+// ---------- Hatz tree + Perpetual Story ----------
+function hatzTick(dt){
+  const p=S.p,T=S.hzT,has=id=>hzl(id)>0,l2=id=>hzl(id)>1;
+  if(has('activate')&&(T.activate-=dt)<=0){T.activate=l2('activate')?8:12;for(const k in S.cds)if(S.spells[k])S.cds[k]=0;if(sl('rag'))S.ragQ=4;if(S.wiki)for(const q of S.wiki.pts)q.cd=0;S.fx.push({k:'ring',x:p.x,y:p.y,r:200,life:.5,max:.5,col:'#3f9b5c'});text(p.x,p.y-50,'ACTIVATE: all abilities','#3f9b5c',1.2,16)}
+  if(has('spaces')&&(T.spaces-=dt)<=0){T.spaces=l2('spaces')?12:15;S.space={x:p.x,y:p.y,r:(l2('spaces')?200:150)*areaMul(),life:l2('spaces')?11:8,dm:l2('spaces')?1.6:1};text(p.x,p.y-50,'SPACE OPENED','#4fb3e8',1.2,16)}
+  if(S.space){S.space.life-=dt;if((T.job-=dt)<=0){T.job=1;const sp=S.space;for(const e of S.enemies)if(!e.dead&&(e.x-sp.x)**2+(e.y-sp.y)**2<sp.r**2)hurt(e,(6+S.lvl*.6)*(sp.dm||1),0,0,0,'space')}if(S.space.life<=0)S.space=null}
+  if(has('autotool')&&(T.autotool-=dt)<=0){const near=countNear(p.x,p.y,130);if(near>=(l2('autotool')?7:10)){T.autotool=l2('autotool')?2.5:4;novaBlast(Math.max(1,sl('nova')));text(p.x,p.y-60,'auto-tool','#8F85FF',.8,13)}else T.autotool=.25}
+  if(S.story){const st=S.story;st.t-=dt;st.a+=dt;st.dT-=dt;
+    for(const b of st.bots){const u=st.a*b.w+b.ph,ex=Math.cos(u)*b.ax,ey=Math.sin(u)*b.by;b.x=p.x+ex*Math.cos(b.tl)-ey*Math.sin(b.tl);b.y=p.y+ex*Math.sin(b.tl)+ey*Math.cos(b.tl)}
+    if(st.dT<=0){st.dT=6;text(p.x,p.y-70,'directive: '+pick(DIRECTIVES),'#FFB2F6',1.4,13)}
+    if(st.t<=0){S.story=null;text(p.x,p.y-70,'THE END (for now)','#FFB2F6',1.4,15);updateHud()}}
+  if(pl('compact')&&(T.merge-=dt)<=0){T.merge=.5;const g=S.gems,R2=36*36;for(let i=0;i<g.length&&i<300;i++){const a=g[i];if(a.got)continue;for(let j=i+1;j<g.length&&j<300;j++){const b=g[j];if(!b.got&&(a.x-b.x)**2+(a.y-b.y)**2<R2){a.v+=b.v;a.big=true;b.got=true}}}}
+}
+function openHatz(){
+  S.treeTier='hatz';const box=$('tree'),k=S.hzN,first=!k,done=()=>{S.hzN++;$('treeO').classList.remove('on');nextModal();updateHud()};
+  $('treeTitle').textContent=first?'Hatz tree · all four features granted':'Hatz tree · upgrade '+k+' of '+(HATZ_LV.length-1);
+  $('treeSub').textContent=first?'LV '+S.lvl+': every Hatz feature is now on at Lv1. Raise one to Lv2 at LV '+HATZ_LV.slice(1).join(', ')+'.':'LV '+S.lvl+': raise one Hatz feature to Lv2.';
+  box.innerHTML='';const col=document.createElement('div');col.className='col now';col.innerHTML='<h3>Hatz features</h3>';let n=0;
+  if(first){for(const H of HATZ)S.hz[H.id]=1;S.mc={};recalcHp();announce('Hatz: Activate, Spaces, Automodel and Autotool online.',5)}
+  for(const H of HATZ){const b=document.createElement('button'),l=hzl(H.id),got=first||l>1;b.className='lc'+(got?' pick':' go');
+    b.innerHTML=`${got?'':`<small>${++n} · </small>`}<span style="font-size:18px">${H.ico}</span> <b>${H.name}</b> <small>Lv${got?l:2}</small><div class="pro">+ ${H.desc(got?l:2)}</div><i>${H.lore}</i>`;
+    if(got)b.disabled=true;else{b.dataset.id=H.id;b.onclick=()=>{S.hz[H.id]=2;if(H.id==='automodel'){S.mc={};recalcHp()}announce('Hatz: '+H.name+' Lv2. '+H.lore,5);done()}}
+    col.append(b)}
+  if(first){const b=document.createElement('button');b.className='lc go';b.dataset.id='ok';b.innerHTML='<b>Continue</b>';b.onclick=done;col.append(b)}
+  box.append(col);$('treeO').classList.add('on');
+}
+// ---------- lineage hooks ----------
+function lineTick(dt){
+  const p=S.p;
+  if(S.hk.overheat&&!S.lin.some(id=>{const L=LIN(id),i=L.cons.findIndex(c=>c.hk==='overheat');return i>=0&&conOff(L,i)}))p.hp-=dt*(S.native?.5:1);
+  if(S.hk.deepseek&&(S.expertT-=dt)<=0){const ks=Object.keys(S.spells);S.expert=ks[(Math.random()*ks.length)|0];S.expertT=20;text(p.x,p.y-50,'EXPERT: '+SPELLS[S.expert].name,'#FFB2F6',1.6,16);updateHud()}
+  if(S.hk.astra&&(S.starT-=dt)<=0){S.starT=8;for(const e of S.enemies)if(!e.dead&&onScreen(e)){S.fx.push({k:'star',x:e.x,y:e.y,life:.5,max:.5});hurt(e,40+S.lvl*2,0,0,0,'star')}S.shake=.2}
+  if(S.hk.fable&&(S.narrT-=dt)<=0){S.narrT=3.5;const R=150*areaMul();S.fx.push({k:'ring',x:p.x,y:p.y,r:R,life:.5,max:.5,col:'#FFB2F6'});text(p.x,p.y-40,'once upon a time…','#FFB2F6',.8,12);for(const e of S.enemies)if(!e.dead&&(e.x-p.x)**2+(e.y-p.y)**2<(R+e.r)**2)hurt(e,20+S.lvl,120,p.x,p.y,'narr')}
+  for(const a of S.allies){a.life-=dt;a.hitT-=dt;const t=nearest(a.x,a.y,400);if(!t)continue;const dx=t.x-a.x,dy=t.y-a.y,l=Math.hypot(dx,dy)||1;a.x+=dx/l*140*dt;a.y+=dy/l*140*dt;if(l<a.r+t.r+2&&a.hitT<=0){a.hitT=.4;hurt(t,10+S.lvl,40,a.x,a.y,'ally')}}
+  S.allies=S.allies.filter(a=>a.life>0);
+}
+function nextModal(){
+  const tier=S.lin.length+1;
+  if(tier<=3&&TIERS[tier].lv&&S.lvl>=TIERS[tier].lv){openTree(tier);return}
+  if(S.hzN<HATZ_LV.length&&S.lvl>=HATZ_LV[S.hzN]&&(!S.hzN||HATZ.some(H=>hzl(H.id)<2))){openHatz();return}
+  if(S.pendingLevels){openLevel();return}
+  last=performance.now();keys={};updateHud();
+}
+function openTree(tier){
+  S.treeTier=tier;const fam=S.lin[0],box=$('tree'),hb=$('hats');hb.style.display=tier===1?'flex':'none';
+  if(tier===1){hb.innerHTML='<small>CHOOSE YOUR HATZ HAT: '+hatSel.n.toUpperCase()+'</small>'+HATS.map(h=>`<button data-h="${h.id}" title="${h.n}" class="${h===hatSel?'on':''}">${hatSvg(h)}</button>`).join('');
+    hb.querySelectorAll('button').forEach(b=>b.onclick=()=>{hatSel=HATS.find(h=>h.id===b.dataset.h);localStorage.setItem('ps_hat',hatSel.id);openTree(1)})}
+  $('treeTitle').textContent=['','Choose your family','Choose your model','Choose your frontier'][tier];
+  $('treeSub').textContent=tier===1?'Your family sets your native frontier; models and frontiers are open to any lineage. Model at LV '+TIERS[2].lv+', Frontier at LV '+TIERS[3].lv+'.':tier===2?'LV '+S.lvl+': pick any model, from any family. Big trade-offs.':'LV '+S.lvl+': pick any frontier. Your family\'s native one also halves your model\'s penalties.';
+  box.innerHTML='';delete box.dataset.hf;let n=0;
+  for(const t of [1,2,3]){
+    const col=document.createElement('div');col.className='col'+(t===tier?' now':'');col.innerHTML=`<h3>Tier ${t} · ${TIERS[t].name}${TIERS[t].lv?' · LV '+TIERS[t].lv:''}</h3>`;
+    for(const L of LINEAGE.filter(L=>L.tier===t)){
+      const b=document.createElement('button'),chosen=S.lin.includes(L.id),live=t===tier;
+      b.className='lc'+(chosen?' pick':live?' go':' off');
+      const nat=t===3&&L.native===fam,xl=t>1&&fam&&(L.family||L.native)!==fam;
+      b.innerHTML=`${nat?'<span class="nat">NATIVE</span>':''}${xl&&!nat?'<span class="nat" style="opacity:.7">OTHER LINEAGE</span>':''}${live?`<small>${++n} · </small>`:''}<span style="font-size:18px">${L.ico}</span> <b>${L.name}</b>${L.sub?` <small>${L.sub}</small>`:''}${L.pros.map(x=>`<div class="pro">+ ${x}</div>`).join('')}${L.cons.map((x,i)=>conOff(L,i)?`<div class="con off" title="Cancelled by Automodel">− ${x.t}</div>`:`<div class="con">− ${x.t}</div>`).join('')}${nat?'<div class="pro">+ Native: halves your Tier 2 stat penalties</div>':''}<i>${L.lore}<br>“${L.joke}”</i>`;
+      if(live){b.dataset.id=L.id;b.onclick=()=>pickLineage(L)}else b.disabled=true;
+      const fk=t===1?L.id:L.family||L.native,fc=FAM_COL[fk];
+      if(t===1){b.classList.add('fam');b.style.setProperty('--fc',fc);b.onmouseenter=b.onfocus=()=>box.dataset.hf=fk;b.onmouseleave=b.onblur=()=>delete box.dataset.hf;col.append(b);continue}
+      let g=col.querySelector(`.fg[data-f="${fk}"]`);
+      if(!g){g=document.createElement('div');g.className='fg';g.dataset.f=fk;g.style.setProperty('--fc',fc);const F=LIN(fk);g.innerHTML=`<div>${F.ico} ${F.name}${t===3&&fk===fam?' · native':''}</div>`;col.append(g)}
+      g.append(b);
+    }
+    box.append(col);
+  }
+  $('treeO').classList.add('on');
+}
+function pickLineage(L){
+  S.lin.push(L.id);S.mc={};S.hk[L.hook||L.id]=1;for(const c of L.cons)if(c.hk)S.hk[c.hk]=1;if(L.tier===3&&L.native===S.lin[0])S.native=true;
+  if(L.hook==='sonnet'){for(const k in S.spells)S.spells[k]=Math.min(SPELLS[k].max,S.spells[k]+1);for(const k in S.passives)S.passives[k]=Math.min(PASSIVES[k].max,S.passives[k]+1)}
+  if(L.hook==='sol')S.spells.temp=Math.min(SPELLS.temp.max,sl('temp')+2);
+  if(L.hook==='deepseek')S.expertT=0;
+  recalcHp();
+  $('treeO').classList.remove('on');
+  announce(`${TIERS[L.tier].name}: ${L.name}${S.native&&L.tier===3?' (native)':''}. “${L.joke}”`,5);
+  if(L.tier===1)begin();else nextModal();
+  updateHud();
+}
+
+// ---------- level up ----------
+function levelHooks(){const p=S.p;
+  if(S.hk.google){p.hp=Math.min(p.maxhp,p.hp+10);text(p.x,p.y-40,'+10 HP','#3f9b5c',1,14)}
+  if(S.hk.carbon&&S.lvl%4===0){S.pendingLevels++;text(p.x,p.y-56,'CARBON: BONUS PICK','#e3d24f',1.4,16)}
+  if(S.hk.neon){for(const e of S.enemies)if(!e.dead&&onScreen(e))hurt(e,30+S.lvl*3,0,0,0,'neon');S.fx.push({k:'ring',x:p.x,y:p.y,r:Math.hypot(W,H)/2,life:.5,max:.5,col:'#e3d24f'});S.shake=.3}
+}
+function gainXp(v){
+  v*=(1+0.2*pl('msp'))*(1+0.1*pl('compact'));S.tokens+=v;S.xp+=v*(1+M('xp')+(S.hk.argon?Math.min(.6,.02*S.lvl):0));if(S.hk.glm)S.ctx+=v*0.001;
+  while(S.xp>=needXp()){S.xp-=needXp();S.lvl++;S.pendingLevels++;levelHooks()}
+  if(S.pendingLevels&&!modalOn())nextModal();
+}
+function offers(){
+  const pool=[];
+  const nS=Object.keys(S.spells).length,nP=Object.keys(S.passives).length;
+  const ragG=reqOk('rag')&&!sl('rag'),wikiG=reqOk('wiki')&&!sl('wiki');
+  for(const k in SPELLS){if((sl('rag')&&(k==='strike'||k==='grep'))||(sl('wiki')&&(k==='bolt'||k==='grep'))||((ragG&&k==='rag')||(wikiG&&k==='wiki')))continue;const l=sl(k);if(l<SPELLS[k].max&&(l>0||(reqOk(k)&&(SPELLS[k].req||nS<maxSpells()))))pool.push({kind:'spell',k,l,w:l>0?3:2})}
+  for(const k in PASSIVES){const l=pl(k);if(l<PASSIVES[k].max&&(l>0||nP<maxPassives()))pool.push({kind:'passive',k,l,w:l>0?2:1.5})}
+  const out=[];
+  if(ragG){out.push({kind:'spell',k:'rag',l:0,w:2});if(!S.ragAnn){S.ragAnn=true;announce('FUSION available: RAG')}}
+  if(wikiG){out.push({kind:'spell',k:'wiki',l:0,w:2});if(!S.wikiAnn){S.wikiAnn=true;announce('FUSION available: Embedding')}}
+  while(out.length<3+M('cards')&&pool.length){let tot=pool.reduce((a,b)=>a+b.w,0),r=Math.random()*tot,i=0;for(;i<pool.length;i++){r-=pool[i].w;if(r<=0)break}out.push(pool.splice(Math.min(i,pool.length-1),1)[0])}
+  if(!out.length)out.push({kind:'gold'});
+  return out;
+}
+function openLevel(){
+  S.pendingLevels--;const box=$('choices');box.innerHTML='';
+  offers().forEach((o,i)=>{
+    const b=document.createElement('button');b.className='choice';
+    let ico,name,desc,tag,lore='';
+    if(o.kind==='gold'){ico='🪙';name='Token cache';desc='Heal 30 HP.';tag='MAXED OUT'}
+    else{const D=o.kind==='spell'?spD(o.k,o.l+1):PASSIVES[o.k];ico=D.ico;name=D.name;desc=D.desc(o.l);lore=D.lore;tag=o.l===0?'NEW':'LV '+(o.l+1)}
+    b.innerHTML=`<span class="ico">${ico}</span><span><em>${i+1} · ${tag}</em><strong>${name}</strong><small>${desc}</small>${lore?`<i>“${lore}”</i>`:''}</span>`;
+    b.onclick=()=>{apply(o);$('levelO').classList.remove('on');nextModal();updateHud()};
+    box.append(b);
+  });
+  $('levelO').classList.add('on');
+}
+function apply(o){
+  if(o.kind==='gold'){S.p.hp=Math.min(S.p.maxhp,S.p.hp+30);return}
+  if(o.kind==='spell'&&o.k==='rag'&&!sl('rag')){delete S.spells.strike;delete S.spells.grep;S.plinths=[];S.ragA=0;S.ragX=S.ragY=null;S.ragQ=0}
+  if(o.kind==='spell'&&o.k==='wiki'&&!sl('wiki')){delete S.spells.bolt;delete S.spells.grep;S.wiki={a:0,pts:[]}}
+  if(o.kind==='spell')S.spells[o.k]=sl(o.k)+1;
+  else{S.passives[o.k]=pl(o.k)+1;if(o.k==='hp')recalcHp()}
+}
+
+// ---------- RAG black hole ----------
+function ragTick(dt){
+  if(!sl('rag'))return;
+  const p=S.p,L=sl('rag'),am=areaMul();
+  S.ragA+=0.6*dt;const hx=S.ragX=p.x+Math.cos(S.ragA)*90*am,hy=S.ragY=p.y+Math.sin(S.ragA)*90*am;
+  const pr=(200+30*L)*am,spd=120+25*L;
+  for(const e of S.enemies){
+    if(e.dead)continue;
+    const d0=Math.hypot(hx-e.x,hy-e.y)||1;
+    if(!e.boss&&onScreen(e)&&e.hp<=e.maxhp*(.5+.04*L)&&d0<pr){
+      if(e.r0==null)e.r0=e.r;
+      e.ragPull=true;
+      const m=Math.min(d0,spd*dt);e.x+=(hx-e.x)/d0*m;e.y+=(hy-e.y)/d0*m;
+      const d=Math.hypot(hx-e.x,hy-e.y);
+      e.r+=(3+(e.r0-3)*Math.min(1,d/pr)-e.r)*Math.min(1,dt*6);
+      if(d<16+e.r){kill(e,'rag');S.fx.push({k:'implode',x:hx,y:hy,col:'#ff9a3c',life:.3,max:.3});S.ragQ++}
+    }else{
+      e.ragPull=false;
+      if(e.r0!=null&&e.r<e.r0)e.r=Math.min(e.r0,e.r+40*dt);
+    }
+  }
+  if(S.ragQ>=4){S.ragQ=0;const{pts,hit}=cotChain(hx,hy,420,3+L,10+3*L,170*am,'rag');if(hit.length)S.fx.push({k:'bolt',pts,life:.22,max:.22})}
+}
+
+// ---------- Embedding (fusion: Prompt + grep) ----------
+function wikiTick(dt){
+  if(!sl('wiki'))return;
+  const p=S.p,L=sl('wiki'),am=areaMul(),W8=S.wiki,R=85*am,N=5+L;
+  W8.a+=0.6*dt;const tilt=0.35+0.2*Math.sin(S.t*0.4);
+  while(W8.pts.length<N){let v=[rand(-1,1),rand(-1,1),rand(-1,1)],n=Math.hypot(...v)||1;W8.pts.push({aff:W8.pts.length%2,cd:0,flash:0,tgt:null,v:v.map(c=>c/n)})}
+  const ca=Math.cos(W8.a),sa=Math.sin(W8.a),cb=Math.cos(tilt),sb=Math.sin(tilt);
+  for(const q of W8.pts){
+    const [x0,y0,z0]=q.v,x1=ca*x0+sa*z0,z1=-sa*x0+ca*z0,y1=cb*y0-sb*z1,z2=sb*y0+cb*z1;
+    q.x=p.x+x1*R;q.y=p.y+y1*R;q.z=z2;q.s=0.85+0.15*z2;q.al=0.75+0.25*z2;
+    q.cd=Math.max(0,q.cd-dt);q.flash=Math.max(0,q.flash-dt);
+  }
+  const pr=420*am;
+  for(const e of S.enemies){
+    if(e.dead)continue;
+    const ok=onScreen(e)&&e.hp<=e.maxhp*0.5&&(e.x-p.x)**2+(e.y-p.y)**2<pr*pr;
+    if(!e.wikiPull){
+      if(!ok)continue;
+      let bi=0,bd=Infinity;W8.pts.forEach((q,i)=>{const d=(q.x-e.x)**2+(q.y-e.y)**2;if(d<bd){bd=d;bi=i}});e.wikiPull=bi+1;
+    }else if(!ok){e.wikiPull=0;continue} // escaped the threshold/range: release (radius regens below)
+    const q=W8.pts[e.wikiPull-1];if(!q){e.wikiPull=0;continue}
+    if(!q.tgt||q.tgt.dead)q.tgt=e;
+    if(e.r0==null)e.r0=e.r;
+    if(!e.boss)e.r=e.r0*Math.max(0.25,e.hp/e.maxhp); // bosses drain but never shrink
+    if(q.cd<=0){hurt(e,7+2*L,0,0,0,'wiki');q.pulse=true}
+  }
+  for(const q of W8.pts){
+    if(q.tgt&&(q.tgt.dead||!q.tgt.wikiPull||W8.pts[q.tgt.wikiPull-1]!==q))q.tgt=null;
+    if(q.pulse){q.pulse=false;q.cd=0.4;q.flash=0.3}
+  }
+  // radius regeneration for enemies no longer drained
+  for(const e of S.enemies){
+    if(e.dead||e.wikiPull)continue;
+    if(e.r0!=null){e.r=Math.min(e.r0,e.r+40*dt);if(e.r>=e.r0){e.r=e.r0;e.r0=null}}
+  }
+}
+
+// ---------- update ----------
+function update(dt){
+  S.t+=dt;const p=S.p;
+  // movement
+  let mx=0,my=0;
+  if(keys.w||keys.arrowup)my--;if(keys.s||keys.arrowdown)my++;if(keys.a||keys.arrowleft)mx--;if(keys.d||keys.arrowright)mx++;
+  if(joy){const dx=joy.x-joy.sx,dy=joy.y-joy.sy,l=Math.hypot(dx,dy);if(l>6){mx=dx/Math.max(l,40);my=dy/Math.max(l,40)}}
+  const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
+  p.x+=mx*speed()*dt;p.y+=my*speed()*dt;if(ml>0)p.face=Math.atan2(my,mx);
+  if(pl('regen'))p.hp=Math.min(p.maxhp,p.hp+0.6*pl('regen')*dt);
+  p.hurt=Math.max(0,p.hurt-dt);S.iframe=Math.max(0,S.iframe-dt);
+
+  spawnTick(dt);castSpells(dt);if(S.story){S.botDmg=STORY_DMG;for(const b of S.story.bots)castSpells(dt,b);S.botDmg=0}lineTick(dt);hatzTick(dt);ragTick(dt);wikiTick(dt);
+
+  // enemies
+  const far=Math.hypot(W,H)*0.9;
+  for(const e of S.enemies){
+    if(e.dead)continue;
+    const dx=p.x-e.x,dy=p.y-e.y,l=Math.hypot(dx,dy)||1;
+    if(l>far&&!e.boss){const a=Math.atan2(dy,dx)+rand(-.6,.6),d=Math.hypot(W,H)/2+40;e.x=p.x-Math.cos(a)*d;e.y=p.y-Math.sin(a)*d;continue}
+    const es=e.wikiPull?0:e.spd*(1+M('espd'));e.x+=(dx/l*es+e.kx)*dt;e.y+=(dy/l*es+e.ky)*dt;
+    e.kx*=Math.pow(0.02,dt);e.ky*=Math.pow(0.02,dt);e.flash=Math.max(0,e.flash-dt);
+    if(l<e.r+p.r&&!S.iframe){if(!S.god)p.hp-=e.dmg*dt*2.2*Math.pow(0.88,pl('soc2'))*(1-M('dr'));p.hurt=0.15;if(S.hk.haiku&&p.hp>0){S.iframe=1.2;text(p.x,p.y-30,'grace','#8F85FF',.6,12)}}
+  }
+  // soft separation (cheap grid)
+  const cell=40,grid=new Map();
+  for(const e of S.enemies){if(e.dead)continue;const key=((e.x/cell)|0)+','+((e.y/cell)|0);let g=grid.get(key);if(!g)grid.set(key,g=[]);g.push(e)}
+  for(const e of S.enemies){
+    if(e.dead)continue;const cx=(e.x/cell)|0,cy=(e.y/cell)|0;
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const g=grid.get((cx+i)+','+(cy+j));if(!g)continue;
+      for(const o of g){if(o===e)continue;const dx=e.x-o.x,dy=e.y-o.y,rr=e.r+o.r,d2=dx*dx+dy*dy;if(d2<rr*rr&&d2>0.01){const d=Math.sqrt(d2),push=(rr-d)*0.25;const w=o.boss?1:e.boss?0:.5;e.x+=dx/d*push*w*2;e.y+=dy/d*push*w*2}}}
+  }
+  if(S.god)p.hp=Math.max(p.hp,1);
+  if(p.hp<=0){p.hp=0;endRun(false);return}
+  if(S.t>=WIN_TIME){endRun(true);return}
+
+  // shots (sub-stepped to avoid tunnelling)
+  for(const s of S.shots){
+    const v=Math.hypot(s.vx,s.vy),steps=Math.ceil(v*dt/8);
+    for(let k=0;k<steps&&s.life>0;k++){
+      if(s.tgt){if(s.tgt.dead)s.tgt=null;else{const a=Math.atan2(s.tgt.y-s.y,s.tgt.x-s.x),c=Math.atan2(s.vy,s.vx);let d=a-c;d=Math.atan2(Math.sin(d),Math.cos(d));const n=c+Math.max(-1,Math.min(1,d))*6*dt/steps;s.vx=Math.cos(n)*v;s.vy=Math.sin(n)*v}}
+      s.x+=s.vx*dt/steps;s.y+=s.vy*dt/steps;
+      for(const e of S.enemies){if(e.dead||s.hit.has(e))continue;if((e.x-s.x)**2+(e.y-s.y)**2<(e.r+s.r)**2){s.hit.add(e);hurt(e,s.dmg,60,s.x-s.vx,s.y-s.vy,'bolt');if(--s.pierce<=0){s.life=0;break}}}
+    }
+    s.life-=dt;
+  }
+  S.shots=S.shots.filter(s=>s.life>0);
+  S.enemies=S.enemies.filter(e=>!e.dead);
+  if(S.boss)$('bossHp').style.width=Math.max(0,S.boss.hp/S.boss.maxhp*100)+'%';
+
+  // gems
+  const mg=magnet();
+  for(const g of S.gems){
+    const dx=p.x-g.x,dy=p.y-g.y,d=Math.hypot(dx,dy);
+    if(g.pull||d<mg){g.pull=true;const sp=Math.max(320,600-d);g.x+=dx/(d||1)*sp*dt;g.y+=dy/(d||1)*sp*dt}
+    if(d<p.r+6){g.got=true;gainXp(g.v)}
+  }
+  S.gems=S.gems.filter(g=>!g.got);
+  if(S.gems.length>600){// merge far gems to keep it cheap
+    const extra=S.gems.splice(0,S.gems.length-500);let v=extra.reduce((a,g)=>a+g.v,0);S.gems.push({x:extra[0].x,y:extra[0].y,v,big:true});
+  }
+  // recital power-ups
+  if(!S.recital&&!S.pickups.some(k=>k.kind==='recital')&&(S.recitalT-=dt)<=0){S.recitalT=RECITAL_EVERY;const a=Math.random()*TAU;S.pickups.push({x:p.x+Math.cos(a)*220,y:p.y+Math.sin(a)*220,kind:'recital'})}
+  // pickups
+  for(const k of S.pickups){
+    if(Math.hypot(p.x-k.x,p.y-k.y)<p.r+14){k.got=true;
+      if(k.kind==='heal'){p.hp=Math.min(p.maxhp,p.hp+30);text(p.x,p.y-30,'+30 HP','#3f9b5c',1,16)}
+      if(k.kind==='magnet'){S.gems.forEach(g=>g.pull=true);text(p.x,p.y-30,'TOKEN SWEEP','#D1DAFF',1,16)}
+      if(k.kind==='story'&&!S.story){S.story=newStory();announce(STORY.name+': '+STORY.lore,6);text(p.x,p.y-30,'PERPETUAL STORY','#FFB2F6',1.6,18);updateHud()}
+      if(k.kind==='recital'){startRecital();text(p.x,p.y-30,'🎤 RECITAL!','#8F85FF',1.6,18)}
+      if(k.kind==='chest'){p.hp=p.maxhp;S.pendingLevels+=2;S.gems.forEach(g=>g.pull=true);text(p.x,p.y-30,'WEIGHTS UPDATED x2','#8F85FF',1.4,18);if(!modalOn())nextModal()}
+    }
+  }
+  S.pickups=S.pickups.filter(k=>!k.got);
+  // fx
+  for(const e of S.enemies)if(e.type==='noise'&&!e.dead&&(e.st=(e.st||0)-dt)<=0){e.st=.12;if(S.slime.length<150)S.slime.push({x:e.x+rand(-3,3),y:e.y+rand(-3,3),r:e.r*rand(.6,.9),life:1.5})}
+  for(const b of S.slime)b.life-=dt;S.slime=S.slime.filter(b=>b.life>0);
+  for(const f of S.fx){f.life-=dt;if(f.k==='p'){f.x+=f.vx*dt;f.y+=f.vy*dt}}
+  S.fx=S.fx.filter(f=>f.life>0);
+  for(const t of S.texts){t.life-=dt;t.y-=30*dt}
+  S.texts=S.texts.filter(t=>t.life>0);
+  S.shake=Math.max(0,S.shake-dt);
+}
+
+// ---------- render ----------
+function draw(){
+  const p=S.p;
+  ctx.fillStyle='#110033';ctx.fillRect(0,0,W,H);
+  let ox=W/2-p.x,oy=H/2-p.y;
+  if(S.shake>0){ox+=rand(-6,6)*S.shake*2;oy+=rand(-6,6)*S.shake*2}
+  // grid dots
+  const sx=((ox%GRID)+GRID)%GRID,sy=((oy%GRID)+GRID)%GRID;
+  ctx.save();ctx.translate(sx,sy);ctx.fillStyle=gridPattern();ctx.fillRect(0,0,W-sx,H-sy);ctx.restore();
+  // t-SNE clusters: each threat type lives in its own region of embedding space
+  ctx.textAlign='center';
+  for(const t in S.seen){const a=cluA(t),c=ETYPES[t].col,hot=S.topT===t&&sl('cls'),cx=W/2+Math.cos(a)*(W/2-30),cy=H/2+Math.sin(a)*(H/2-30);
+    ctx.save();ctx.translate(cx,cy);ctx.fillStyle=halo(c,hot);ctx.fillRect(-170,-170,340,340);ctx.restore();
+    ctx.fillStyle=c+(hot?'cc':'66');for(let i=0;i<26;i++){const r=(i*.37%1)*120,q=i*2.4+a;ctx.fillRect(cx+Math.cos(q)*r+Math.sin(S.t*.5+i)*3,cy+Math.sin(q)*r*.8+Math.cos(S.t*.4+i)*3,3,3)}
+    ctx.fillStyle=c+(hot?'ff':'99');ctx.font='700 10px ui-monospace,monospace';const lx=W/2+Math.cos(a)*(W/2-70),ly=H/2+Math.sin(a)*(H/2-50);ctx.fillText((hot?'◆ ':'')+CLU[t].n,lx,ly)}
+  ctx.save();ctx.translate(ox,oy);
+  // temp field
+  if(sl('temp')){const R=(60+sl('temp')*12)*areaMul();const gr=ctx.createRadialGradient(p.x,p.y,R*.2,p.x,p.y,R);gr.addColorStop(0,'#ff9b5c22');gr.addColorStop(1,'#ff7f9f40');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(p.x,p.y,R,0,TAU);ctx.fill();ctx.fillStyle='#e0603f99';ctx.font='700 10px ui-monospace,monospace';ctx.fillText('temp='+(0.6+sl('temp')*0.25).toFixed(2),p.x,p.y-R-6)}
+  // Space zone
+  if(S.space){const sp=S.space;ctx.globalAlpha=Math.min(1,sp.life)*.9;ctx.fillStyle='#4fb3e81a';ctx.strokeStyle='#4fb3e8';ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.beginPath();ctx.arc(sp.x,sp.y,sp.r,0,TAU);ctx.fill();ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#4fb3e8';ctx.font='700 11px ui-monospace,monospace';ctx.fillText('🗂️ space',sp.x,sp.y-sp.r-8);ctx.globalAlpha=1}
+  // magnet ring hint
+  ctx.strokeStyle='#D1DAFF33';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,magnet(),0,TAU);ctx.stroke();
+  // gems
+  for(const gm of S.gems){ctx.fillStyle=gm.big?'#FFB2F6':'#D1DAFF';ctx.beginPath();const r=gm.big?6:4;ctx.moveTo(gm.x,gm.y-r);ctx.lineTo(gm.x+r,gm.y);ctx.lineTo(gm.x,gm.y+r);ctx.lineTo(gm.x-r,gm.y);ctx.fill()}
+  // pickups
+  ctx.font='20px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const k of S.pickups)ctx.fillText(k.kind==='heal'?'💊':k.kind==='magnet'?'🧲':k.kind==='story'?'📖':k.kind==='recital'?'🎤':'🎁',k.x,k.y+Math.sin(S.t*4)*3);
+  for(const b of S.slime){ctx.globalAlpha=Math.min(1,b.life/1.5)*.4;ctx.fillStyle='#b8d838';ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,TAU);ctx.fill()}ctx.globalAlpha=1;
+  // enemies
+  ctx.font='bold 13px system-ui';
+  for(const e of S.enemies){
+    ctx.fillStyle=e.flash>0?'#fff':e.col;
+    const r=e.r;rr(e.x-r,e.y-r,r*2,r*2,r*.45);ctx.fill();
+    ctx.fillStyle=e.flash>0?e.col:'#fff';const hc=e.type==='halluc'&&!e.boss,g=hc?HGLYPH[(S.t*7+e.ph|0)%HGLYPH.length]:e.ch;ctx.font=`900 ${Math.round(g.length>1?r*1.7/g.length:r*0.95)}px system-ui`;ctx.fillText(g,e.x,e.y+1);
+    if(hc){if(Math.random()<.02)e.nz=.25;if(e.nz>0){e.nz-=1/60;for(let i=0;i<5;i++){ctx.fillStyle=Math.random()<.5?'#ccc':'#888';ctx.fillRect(e.x+rand(-r-6,r+6),e.y+rand(-r-6,r+6),rand(1,5),1.5)}}}
+    if(e.boss){ctx.strokeStyle='#ff7f9f';ctx.lineWidth=3;ctx.beginPath();ctx.arc(e.x,e.y,r+6+Math.sin(S.t*6)*2,0,TAU);ctx.stroke()}
+  }
+  // allies (Narrative)
+  for(const a of S.allies){ctx.globalAlpha=Math.min(1,a.life);ctx.fillStyle='#3f9b5c';rr(a.x-a.r,a.y-a.r,a.r*2,a.r*2,a.r*.45);ctx.fill();ctx.fillStyle='#fff';ctx.font=`900 ${Math.round(a.r*.95)}px system-ui`;ctx.fillText('♥',a.x,a.y+1)}ctx.globalAlpha=1;
+  // shots
+  ctx.font='900 15px ui-monospace,monospace';ctx.textAlign='center';ctx.textBaseline='middle';for(const s of S.shots){const w=tw(s.word)+12;ctx.shadowColor=s.col;ctx.shadowBlur=14;ctx.fillStyle='#f4fff6';rr(s.x-w/2,s.y-11,w,22,8);ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=2;ctx.strokeStyle=s.col;ctx.stroke();ctx.fillStyle='#0f3a1c';ctx.fillText(s.word,s.x,s.y+1)}ctx.textBaseline='alphabetic';
+  ctx.shadowBlur=0;
+  // knowledge base plinths
+  for(const q of S.plinths){ctx.globalAlpha=Math.min(1,q.life*2,(q.max-q.life)*4+.2);ctx.fillStyle='#8a8796';ctx.fillRect(q.x-12,q.y-2,24,8);ctx.fillStyle='#b5b2c2';ctx.fillRect(q.x-8,q.y-14,16,13);ctx.fillRect(q.x-11,q.y-17,22,4);ctx.font='16px system-ui';ctx.textAlign='center';ctx.fillText('📖',q.x,q.y-24)}ctx.globalAlpha=1;
+  // orbit
+  if(sl('orbit')){const L=sl('orbit'),n=L+1,R=70*areaMul();for(let i=0;i<n;i++){const a=S.orbitA+i/n*TAU;ctx.fillStyle='#8F85FF';ctx.shadowColor='#8F85FF';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(p.x+Math.cos(a)*R,p.y+Math.sin(a)*R,11*areaMul(),0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.font=`${Math.round(13*areaMul())}px system-ui`;ctx.fillText('📚',p.x+Math.cos(a)*R,p.y+Math.sin(a)*R+1)}}
+  if(sl('sub')&&S.subX!=null){ctx.fillStyle='#FFB2F6';ctx.shadowColor='#FFB2F6';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(S.subX,S.subY,12*areaMul(),0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.font=`${Math.round(14*areaMul())}px system-ui`;ctx.fillText('🤖',S.subX,S.subY+1)}
+  // RAG black hole
+  if(sl('rag')&&S.ragX!=null){const hx=S.ragX,hy=S.ragY,am=areaMul(),ra=S.ragA;ctx.fillStyle='#000';ctx.shadowColor='#8F85FF';ctx.shadowBlur=10;ctx.beginPath();ctx.arc(hx,hy,16*am,0,TAU);ctx.fill();ctx.shadowBlur=0;
+    const g=ctx.createLinearGradient(hx-24*am,hy,hx+24*am,hy);g.addColorStop(0,'#8F85FF');g.addColorStop(1,'#ff9a3c');ctx.strokeStyle=g;ctx.lineWidth=3;ctx.shadowColor='#ff9a3c';ctx.shadowBlur=8;
+    ctx.beginPath();ctx.arc(hx,hy,24*am,ra,ra+1.6);ctx.stroke();ctx.beginPath();ctx.arc(hx,hy,24*am,ra+Math.PI,ra+Math.PI+1.6);ctx.stroke();ctx.shadowBlur=0}
+  // Embedding (fusion: Prompt + grep)
+  if(sl('wiki')&&S.wiki&&S.wiki.pts.length){const W8=S.wiki,P=W8.pts,am=areaMul(),C=[[63,155,92],[63,224,122]];
+    ctx.lineWidth=1;for(let i=0;i<P.length;i++){const a=P[i];if(a.x==null)continue;const nb=P.map((b,j)=>({j,d:(b.x-a.x)**2+(b.y-a.y)**2})).filter(o=>o.j!==i).sort((x,y)=>x.d-y.d).slice(0,2);
+      for(const o of nb){if(P[o.j].x==null)continue;const b=P[o.j],m=(a.al+b.al)/2,c=a.aff===b.aff?C[a.aff]:C[0].map((v,k)=>(v+C[1][k])/2);ctx.strokeStyle=`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${(m*.35).toFixed(3)})`;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
+    // vampiric drain streaks: target -> point
+    for(const q of P){
+      if(!q.tgt||q.tgt.dead||q.x==null)continue;const t=q.tgt,c=C[q.aff],col=`rgba(${c[0]},${c[1]},${c[2]},`;
+      const dx=q.x-t.x,dy=q.y-t.y,dl=Math.hypot(dx,dy)||1,px=-dy/dl,py=dx/dl;
+      const sx=t.x+dx/dl*t.r,sy=t.y+dy/dl*t.r;
+      ctx.lineWidth=1.5;ctx.strokeStyle=col+'0.5)';
+      for(let i=0;i<3;i++){const w=Math.sin(S.t*8+i*2.1)*10;ctx.beginPath();ctx.moveTo(sx,sy);ctx.quadraticCurveTo((sx+q.x)/2+px*w,(sy+q.y)/2+py*w,q.x,q.y);ctx.stroke()}
+      for(let j=0;j<4;j++){const u=(S.t*2.5+j*0.33)%1,w=Math.sin(S.t*8+j*2.1)*10*(1-u);
+        const mx=sx+(q.x-sx)*u+px*w,my=sy+(q.y-sy)*u+py*w;ctx.fillStyle=col+(0.7*(1-u*0.8)).toFixed(3)+')';
+        ctx.beginPath();ctx.arc(mx,my,2,0,TAU);ctx.fill()}
+      ctx.lineWidth=1;
+    }
+    for(const q of [...P].filter(q=>q.x!=null).sort((x,y)=>x.z-y.z)){const c=C[q.aff],r=7*q.s*am;ctx.fillStyle=`rgba(${c[0]},${c[1]},${c[2]},${q.al.toFixed(3)})`;ctx.shadowColor=`rgb(${c[0]},${c[1]},${c[2]})`;ctx.shadowBlur=10;ctx.beginPath();ctx.arc(q.x,q.y,r,0,TAU);ctx.fill();ctx.shadowBlur=0;
+      if(q.flash>0){ctx.globalAlpha=q.flash/0.3;ctx.strokeStyle=`rgb(${c[0]},${c[1]},${c[2]})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,r+(1-q.flash/0.3)*14,0,TAU);ctx.stroke();ctx.globalAlpha=1}}
+  }
+  // Perpetual Story agents
+  if(S.story){const st=S.story;ctx.strokeStyle='#FFB2F633';ctx.lineWidth=1;for(const b of st.bots){ctx.beginPath();ctx.ellipse(p.x,p.y,b.ax,b.by,b.tl,0,TAU);ctx.stroke()}ctx.font='20px system-ui';for(const b of st.bots)ctx.fillText('🤖',b.x,b.y);ctx.font='11px ui-monospace,monospace';ctx.fillStyle='#FFB2F6';ctx.fillText('📖 '+Math.ceil(st.t)+'s',p.x,p.y+44)}
+  // fx
+  for(const f of S.fx)FX_DRAW[f.k](f,f.life/f.max);
+  ctx.globalAlpha=1;
+  // player
+  {const c=S.iframe>0?'#a59cff':p.hurt>0?'#ff7f9f':S.hk.sol?'#c4552f':'#6a60ff',k=p.r*2.8/64;ctx.save();ctx.translate(p.x,p.y);ctx.scale(k,k);ctx.translate(-32,-34);ctx.shadowColor='#6a60ffaa';ctx.shadowBlur=14/k;
+  hatSel.p.forEach(([d,r,pa],i)=>{ctx.fillStyle=r===0?c:HCOL[r];if(i===1)ctx.shadowBlur=0;ctx.fill(pa)});ctx.shadowBlur=0;ctx.restore()}
+  // hp bar under player
+  ctx.fillStyle='#2a1a66';ctx.fillRect(p.x-18,p.y+p.r+6,36,4);ctx.fillStyle='#df5d79';ctx.fillRect(p.x-18,p.y+p.r+6,36*p.hp/p.maxhp,4);
+  // texts
+  for(const t of S.texts){ctx.globalAlpha=Math.min(1,t.life/t.max*2);ctx.fillStyle=t.col;ctx.font=`800 ${t.size}px system-ui`;ctx.fillText(t.s,t.x,t.y)}
+  ctx.globalAlpha=1;ctx.restore();
+  // boss off-screen arrow
+  if(S.boss&&!onScreen(S.boss)){const a=Math.atan2(S.boss.y-p.y,S.boss.x-p.x);const x=W/2+Math.cos(a)*Math.min(W,H)*.42,y=H/2+Math.sin(a)*Math.min(W,H)*.42;ctx.fillStyle='#8F85FF';ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-8,-8);ctx.lineTo(-8,8);ctx.fill();ctx.restore()}
+  // joystick
+  if(joy){ctx.strokeStyle='#8F85FF66';ctx.lineWidth=2;ctx.beginPath();ctx.arc(joy.sx,joy.sy,40,0,TAU);ctx.stroke();const dx=joy.x-joy.sx,dy=joy.y-joy.sy,l=Math.min(40,Math.hypot(dx,dy)),a=Math.atan2(dy,dx);ctx.fillStyle='#8F85FF66';ctx.beginPath();ctx.arc(joy.sx+Math.cos(a)*l,joy.sy+Math.sin(a)*l,16,0,TAU);ctx.fill()}
+}
+const HGLYPH='?!@#$%&*§¶¿∆¥Ω≠¤‽'.split('');
+const FX_DRAW={
+  tool(f,k){const d=f.r*(1.15-k);ctx.globalAlpha=k;ctx.font='13px system-ui';ctx.fillText(f.ch,f.x+Math.cos(f.a)*d,f.y+Math.sin(f.a)*d)},
+  p(f,k){ctx.globalAlpha=k;ctx.fillStyle=f.col;ctx.fillRect(f.x-2,f.y-2,4,4)},
+  ring(f,k){ctx.globalAlpha=k;ctx.strokeStyle=f.col;ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(1.1-k*.6),0,TAU);ctx.stroke()},
+  strike(f,k){ctx.globalAlpha=k;ctx.fillStyle='#ffc85766';ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,TAU);ctx.fill();ctx.strokeStyle='#ffb000';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(f.x,f.y-400);ctx.lineTo(f.x+rand(-8,8),f.y-200);ctx.lineTo(f.x,f.y);ctx.stroke();ctx.globalAlpha=k;ctx.font='22px system-ui';ctx.fillText('📄',f.x,f.y-(1-k)*20);ctx.font='700 10px ui-monospace,monospace';ctx.fillStyle='#b07a00';ctx.fillText('[source]',f.x,f.y+18)},
+  beam(f,k){
+    const grow=Math.min(1,(1-k)*6+.25),len=f.len*grow;ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.a);ctx.globalAlpha=Math.min(1,k*1.8);
+    const col=f.sed?'#ff9a3c':'#3fe07a';
+    ctx.fillStyle=f.sed?'#2a1604cc':'#04200ecc';ctx.fillRect(0,-f.w,len,f.w*2);
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.shadowColor=col;ctx.shadowBlur=14;ctx.strokeRect(0,-f.w,len,f.w*2);ctx.shadowBlur=0;
+    ctx.beginPath();ctx.rect(0,-f.w,len,f.w*2);ctx.clip();
+    ctx.font='700 12px ui-monospace,monospace';ctx.textAlign='left';ctx.textBaseline='middle';
+    const cmd=f.sed?"sed -E 's/[^a-z0-9 ]//g' *":"grep -nE '[^a-z0-9 ]' *",SP='!@#$%^&*(){}[]<>?~|;:';
+    const x=(1-k)*40-30,rows=f.sed?[-f.w*.45,f.w*.45]:[0];
+    rows.forEach((y,ri)=>{let cx=x+ri*18,j=f.seed+ri*7;ctx.fillStyle='#f4fff6';ctx.fillText(cmd,cx,y);cx+=tw(cmd)+14;
+      while(cx<len){const c=SP[j++%SP.length],n=(j%90)+':',tok=f.sed?'s/'+c+'//':n+c,w=tw(tok);
+        if(f.sed){ctx.fillStyle='#ff5d73';ctx.fillText(tok,cx,y);ctx.strokeStyle='#ff5d73';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,y);ctx.lineTo(cx+w,y);ctx.stroke()}
+        else{ctx.fillStyle='#7a8a80';ctx.fillText(n,cx,y);ctx.fillStyle='#ffe14a';ctx.fillText(c,cx+tw(n),y)}
+        cx+=w+10}});
+    ctx.restore();ctx.textBaseline='alphabetic';ctx.textAlign='center';
+  },
+  implode(f,k){ctx.globalAlpha=k;ctx.strokeStyle=f.col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,6+14*k,0,TAU);ctx.stroke();ctx.fillStyle=f.col;for(let i=0;i<4;i++){const a=i*TAU/4+.7;ctx.fillRect(f.x+Math.cos(a)*22*k-1,f.y+Math.sin(a)*22*k-1,3,3)}},
+  star(f,k){ctx.globalAlpha=k;ctx.strokeStyle='#FFB2F6';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(f.x+120*k,f.y-300*k);ctx.lineTo(f.x,f.y);ctx.stroke();ctx.font='20px system-ui';ctx.fillText('⭐',f.x,f.y)},
+  bolt(f,k){ctx.globalAlpha=k;ctx.strokeStyle='#8F85FF';ctx.lineWidth=3;ctx.beginPath();f.pts.forEach(([x,y],i)=>i?ctx.lineTo(x+rand(-4,4),y+rand(-4,4)):ctx.moveTo(x,y));ctx.stroke();ctx.fillStyle='#8F85FF';ctx.font='800 11px system-ui';f.pts.forEach(([x,y],i)=>{if(i)ctx.fillText('step '+i,x,y-18)})},
+};
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+
+// ---------- HUD ----------
+function stackHtml(){
+  let h='';for(const k in S.spells)h+=`<span${S.hk.deepseek&&k===S.expert?' class="exp" title="active expert"':''}>${spD(k,S.spells[k]).ico} ${S.spells[k]}</span>`;
+  for(const k in S.passives)h+=`<span>${PASSIVES[k].ico} ${S.passives[k]}</span>`;
+  for(const id in S.hz){const H=HZ(id);h+=`<span title="${H.name} Lv${hzl(id)}">${H.ico}<sub>${hzl(id)}</sub></span>`}if(S.story)h+=`<span title="${STORY.name} (${STORY_TIME_LEFT()})">📖</span>`;return h;
+}
+let hudAcc=0,hudStack=null;
+function updateHud(){
+  $('xp').style.width=Math.min(100,S.xp/needXp()*100)+'%';
+  $('lvl').textContent='LV '+S.lvl;
+  $('time').textContent=fmtTime(S.t);
+  $('hp').textContent='♥ '+Math.ceil(S.p.hp)+' / '+S.p.maxhp;
+  const sh=stackHtml();if(sh!==hudStack){hudStack=sh;$('stack').innerHTML=sh}
+  const ln=$('lin');ln.style.display=S.lin.length?'':'none';ln.textContent=S.lin.length?linPath()+(S.hk.glm?` · ctx +${(S.ctx*100).toFixed(1)}%`:''):'';
+  const dp=$('diffPill');dp.style.display=DIFF==='hard'?'':'none';dp.textContent='HARD MODE';
+}
+
+// ---------- end: t-SNE map of the run ----------
+function drawTsne(){
+  const c=$('tsne'),g=c.getContext('2d'),w=c.width,h=c.height,box=$('tsneW');let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const it=[],add=(grp,ico,name,lvl,lore,desc)=>it.push({grp,ico,name,lvl,lore,desc});
+  for(const k in S.spells){const d=spD(k,S.spells[k]);add('Abilities',d.ico,d.name,S.spells[k],d.lore,d.desc(S.spells[k]))}
+  for(const k in S.passives){const d=PASSIVES[k];add('Passives',d.ico,d.name,S.passives[k],d.lore,d.desc(S.passives[k]))}
+  for(const id of S.lin){const L=LIN(id);add('Lineage',L.ico,L.name,0,L.lore,TIERS[L.tier].name+' · '+[...L.pros,...(L.cons||[]).map((x,i)=>conOff(L,i)?`<span class="cx">${x.t}</span>`:x.t)].join(' · '))}
+  for(const id in S.hz){const H=HZ(id);add('Hatz',H.ico,H.name,hzl(id),H.lore,H.desc(hzl(id)))}
+  if(S.story)add('Power-ups',STORY.ico,STORY.name,0,STORY.lore,'4 🤖 on elliptical orbits cast your spells at '+STORY_DMG*100+'% damage for '+STORY_TIME_LEFT()+'.');
+  const G={Abilities:['#8F85FF',.2],Passives:['#3f9b5c',2.0],Lineage:['#FFB2F6',3.3],Hatz:['#4fb3e8',4.5],'Power-ups':['#df5d79',5.6]};
+  const grps=[...new Set(it.map(i=>i.grp))],ctr={};
+  grps.forEach(k=>{const a=G[k][1];ctr[k]=[w/2+Math.cos(a)*w*.3,h/2+Math.sin(a)*h*.28]});
+  g.fillStyle='#110033';g.fillRect(0,0,w,h);g.fillStyle='#24145a';for(let x=6;x<w;x+=14)for(let y=6;y<h;y+=14)g.fillRect(x,y,1,1);
+  for(const k of grps){const [cx,cy]=ctr[k],col=G[k][0],gr=g.createRadialGradient(cx,cy,0,cx,cy,70);gr.addColorStop(0,col+'33');gr.addColorStop(1,col+'00');g.fillStyle=gr;g.fillRect(cx-70,cy-70,140,140);
+    g.fillStyle=col+'55';for(let i=0;i<40;i++){const r=Math.sqrt(-2*Math.log(rnd()+1e-9))*20,q=rnd()*TAU;g.fillRect(cx+Math.cos(q)*r,cy+Math.sin(q)*r*.8,1.5,1.5)}
+    g.font='700 9px ui-monospace,monospace';g.textAlign='center';g.fillStyle=col;g.fillText(k.toLowerCase(),cx,cy-44)}
+  g.fillStyle='#8F85FF';g.textAlign='left';g.font='700 9px ui-monospace,monospace';g.fillText('t-SNE of your build · hover or tap a point',8,h-8);
+  box.querySelectorAll('.tp').forEach(e=>e.remove());const tip=$('tsneTip');tip.style.display='none';
+  const per={};for(const i of it){const n=per[i.grp]=(per[i.grp]||0)+1,[cx,cy]=ctr[i.grp],q=n*2.4+rnd()*.6,r=n===1?0:12+n*5;
+    const e=document.createElement('span');e.className='tp';e.textContent=i.ico;e.style.left=((cx+Math.cos(q)*r)/w*100)+'%';e.style.top=((cy+Math.sin(q)*r*.75)/h*100)+'%';e.style.borderColor=G[i.grp][0];
+    const show=()=>{tip.innerHTML=`<b>${i.ico} ${i.name}${i.lvl?' · Lv '+i.lvl:''}</b><i>${i.lore}</i><span>${i.desc}</span>`;tip.style.display='block';const L=parseFloat(e.style.left),T=parseFloat(e.style.top);tip.style.left=Math.min(L,62)+'%';tip.style.top=(T>50?'auto':(T+9)+'%');tip.style.bottom=(T>50?(100-T+9)+'%':'auto')};
+    e.onmouseenter=show;e.onclick=show;e.onmouseleave=()=>tip.style.display='none';box.append(e)}
+  $('tsneL').innerHTML=grps.map(k=>`<span style="color:${G[k][0]}">● ${k} ${per[k]}</span>`).join('');
+}
+// ---------- end ----------
+function endRun(won){
+  S.over=true;S.running=false;$('bossBar').classList.remove('on');
+  const score=Math.floor(S.t*10+S.kills*3+S.lvl*25+S.bossesKilled*500+(won?5000:0))*(DIFF==='hard'?2:1);
+  const bk='promptstorm.best'+(DIFF==='hard'?'.hard':''),pk2=bk+'.'+S.lin.join('-');
+  const best=Math.max(score,+localStorage.getItem(bk)||0);localStorage.setItem(bk,best);
+  const pbest=Math.max(score,+localStorage.getItem(pk2)||0);if(S.lin.length)localStorage.setItem(pk2,pbest);
+  $('endEmoji').textContent=won?'🚀':'💥';
+  $('endTitle').textContent=won?'Workflow shipped!':'The storm got you.';
+  $('endText').textContent=(won?'Ten minutes of noise and every client stayed safe. That\'s Hatz.':'The threats got through this time. Try a different stack.')+(S.lin.length?' Lineage: '+linPath()+'.':'');
+  $('endStats').innerHTML=[['Score',score],['Best',best],['Time',fmtTime(S.t)],['Threats cleared',S.kills],['Level',S.lvl],['Bosses',S.bossesKilled],['Path best',pbest],['Mode',DIFF==='hard'?'Hard (2× score)':'Easy']].map(([a,b])=>`<div class="stat"><small>${a}</small><strong>${b}</strong></div>`).join('');
+  const build=Object.keys(S.spells).map(k=>spD(k,S.spells[k]).name+' '+S.spells[k]).join(', ');
+  $('card').value=`PROMPTSTORM by Hatz AI · ${score} pts · ${fmtTime(S.t)} · LV ${S.lvl} · ${S.kills} threats · ${DIFF==='hard'?'HARD · ':''}${linPath()} · ${build}`;
+  drawTsne();
+  $('copyBtn').textContent='Copy';
+  $('endO').classList.add('on');updateHud();
+}
+
+// ---------- loop ----------
+function loop(now){
+  raf=requestAnimationFrame(loop);
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  const frozen=S.paused||modalOn();
+  if(S.running&&!frozen){update(dt);hudAcc+=dt;if(hudAcc>0.1){hudAcc=0;updateHud()}}
+  draw();
+}
+
+S=newState();
+const bestHint=()=>{const b=+localStorage.getItem('promptstorm.best'+(DIFF==='hard'?'.hard':''))||0;$('best').textContent=b?'Best score'+(DIFF==='hard'?' (hard)':'')+': '+b:''};
+bestHint();
+document.querySelectorAll('#diff .dbtn').forEach(b=>b.onclick=()=>{DIFF=b.dataset.d;localStorage.setItem('ps_diff',DIFF);document.querySelectorAll('#diff .dbtn').forEach(x=>x.classList.toggle('on',x===b));bestHint()});
+raf=requestAnimationFrame(t=>{last=t;loop(t)});
+})();
+</script></body></html>

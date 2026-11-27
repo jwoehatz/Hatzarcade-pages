@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hatz Rollout</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #1b1d24; color: #eee; display: flex; flex-direction: column; align-items: center; min-height: 100vh; user-select: none; }
+  h1 { margin: 12px 0 0; font-size: 1.4rem; letter-spacing: .1em; }
+  #meters { display: flex; gap: 18px; margin: 14px 0; }
+  .meter { width: 70px; text-align: center; font-size: .72rem; }
+  .bar { position: relative; height: 80px; width: 26px; margin: 18px auto 4px; background: #333; border-radius: 4px; overflow: hidden; }
+  .fill { position: absolute; bottom: 0; left: 0; right: 0; background: #7fc; transition: height .3s; }
+  .dot { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); border-radius: 50%; background: #fff; display: none; }
+  .meter { position: relative; }
+  .dot.sm { width: 6px; height: 6px; display: block; }
+  .dot.md { width: 10px; height: 10px; display: block; top: -16px; }
+  .dot.lg { width: 14px; height: 14px; display: block; top: -18px; }
+  #quarter { font-size: .9rem; color: #aaa; }
+  #stage { position: relative; width: 320px; height: 380px; margin-top: 10px; }
+  #card { position: absolute; inset: 0; background: #f4efe6; color: #222; border-radius: 14px; padding: 20px; box-shadow: 0 8px 24px #0008; cursor: grab; touch-action: none; display: flex; flex-direction: column; transition: transform .2s; }
+  #card.dragging { transition: none; cursor: grabbing; }
+  #character { font-weight: 700; font-size: 1.05rem; margin-bottom: 10px; }
+  #text { flex: 1; font-size: 1rem; line-height: 1.4; }
+  #choiceLabel { min-height: 1.6em; font-weight: 700; text-align: center; font-size: 1.05rem; }
+  #hints { display: flex; justify-content: space-between; font-size: .8rem; color: #777; }
+  #overlay { position: fixed; inset: 0; background: #000c; display: none; align-items: center; justify-content: center; }
+  #overlay .box { background: #2a2d38; padding: 24px; border-radius: 12px; max-width: 380px; text-align: center; }
+  #overlay button { margin-top: 16px; padding: 8px 18px; font-size: 1rem; border: 0; border-radius: 6px; background: #7fc; cursor: pointer; }
+  #choices { display: flex; gap: 12px; margin-top: 12px; }
+  #choices button { padding: 8px 14px; font-size: .9rem; border: 0; border-radius: 6px; background: #3a3f4d; color: #eee; cursor: pointer; max-width: 154px; }
+  #help { font-size: .75rem; color: #888; margin: 14px; text-align: center; }
+  #layout { display: flex; gap: 32px; align-items: flex-start; justify-content: center; width: 100%; max-width: 1400px; padding: 0 16px; }
+  #win { font-size: .85rem; color: #7fc; margin-top: 4px; }
+  #book { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; width: 100%; max-width: 620px; margin: 10px 0; align-items: start; }
+  .tile details.mail { margin-top: 4px; border-top: 1px solid #3a3e4c; padding-top: 3px; }
+  .tile details.mail summary { cursor: pointer; color: #7fc; font-size: .68rem; }
+  .tile .mfrom { color: #ccc; font-weight: 600; margin-top: 3px; }
+  .tile .msub { color: #eee; font-style: italic; }
+  .tile .mbody { color: #bbb; line-height: 1.4; margin-top: 3px; }
+  [title] { cursor: help; }
+  button[title], #card[title] { cursor: pointer; }
+  .tile { background: #2a2d38; border-radius: 8px; padding: 8px; font-size: .72rem; animation: tin .4s ease-out; }
+  .tile.out { animation: tout .5s ease-in forwards; }
+  .tile.ok { outline: 1px solid #7fc6; }
+  .tile .nm { font-weight: 700; color: #eee; font-size: .78rem; }
+  .tile .meta { color: #999; }
+  .tile .ab { height: 6px; background: #333; border-radius: 3px; margin: 4px 0; overflow: hidden; position: relative; }
+  .tile .ab div { height: 100%; background: #7fc; }
+  .tile .ab .line { position: absolute; top: 0; bottom: 0; width: 1px; background: #f9a; }
+  @keyframes tin { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+  @keyframes tout { to { opacity: 0; transform: scale(.4) rotate(-8deg); } }
+  #store { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; min-height: 34px; }
+  #store button { background: #4b3f6b; color: #fff; border: 0; border-radius: 6px; padding: 6px 10px; font-size: .78rem; cursor: pointer; }
+  #store button.danger { background: #8b2c2c; }
+  #streak { font-size: .78rem; color: #cbb; margin-top: 6px; min-height: 1.2em; text-align: center; }
+  #streak .pb { display: inline-block; width: 80px; height: 6px; background: #333; border-radius: 3px; vertical-align: middle; overflow: hidden; }
+  #streak .pb div { height: 100%; background: #c9f; }
+  #toasts { position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 5; pointer-events: none; }
+  .toast { background: #333a; border-left: 4px solid #7fc; padding: 6px 10px; font-size: .78rem; border-radius: 4px; max-width: 280px; animation: tin .3s; background: #2a2d38; }
+  .toast.churn, .toast.naysayer, .toast.cost { border-color: #f9a; }
+  .toast.store { border-color: #c9f; }
+  #overlay .box.event { background: #4a2a1e; border: 2px dashed #fb6; }
+  #overlay .box.event h2::before { content: "WORLD EVENT · "; color: #fb6; font-size: .7em; display: block; letter-spacing: .1em; }
+  #overlay .box.win { background: #1e4a3a; }
+  #picker { display: none; margin-top: 10px; }
+  #picker select { padding: 4px; }
+  main { display: flex; flex-direction: column; align-items: center; flex: 0 0 auto; }
+  .side { flex: 1 1 0; max-width: 300px; margin-top: 20px; font-size: .85rem; line-height: 1.45; color: #bbb; }
+  .side h3 { color: #7fc; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; margin: 16px 0 6px; }
+  .side h3:first-child { margin-top: 0; }
+  .side p, .side ol, .side ul, .side dl { margin: 0 0 8px; }
+  .side ol, .side ul { padding-left: 18px; }
+  .side li { margin-bottom: 4px; }
+  .side dt { color: #eee; font-weight: 600; margin-top: 6px; }
+  .side dd { margin: 0 0 4px; }
+  .side .warn { color: #f9a; }
+  .side .key { background: #262a36; border-left: 4px solid #7fc; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; font-size: 1rem; line-height: 1.6; color: #eee; }
+  .side .key h3 { font-size: 1.05rem; margin: 0 0 8px; }
+  .side .key li { margin-bottom: 8px; }
+  .side details { border-top: 1px solid #333; padding: 6px 0; }
+  .side summary { cursor: pointer; color: #7fc; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; padding: 4px 0; }
+  .side summary:focus-visible { outline: 2px solid #7fc; }
+  .side details > *:not(summary) { margin-top: 6px; }
+  @media (max-width: 900px) { #layout { flex-direction: column; align-items: center; } .side { max-width: 420px; margin-top: 0; } main { order: -1; } }
+</style>
+</head>
+<body>
+<h1>HATZ ROLLOUT</h1>
+<div id="layout">
+<aside class="side" aria-label="About the game">
+  <section class="key"><h3>The job</h3>
+  <p>You run the AI practice at a managed service provider. You've signed on with Hatz and now you're rolling it out to your client book, one decision at a time.</p>
+  </section>
+  <details><summary>The four meters</summary>
+  <dl>
+    <dt>Credits / Margin</dt><dd>Your AI profit. Run out and the program is cancelled. Hoard too much and clients wonder what they're paying for.</dd>
+    <dt>Productivity</dt><dd>How productive users <em>feel</em>. Push it too far and blind trust in AI ends in an incident.</dd>
+    <dt>Sentiment</dt><dd>How users feel about the rollout. Too low and they revolt, too high and the hype bubble pops.</dd>
+    <dt>Adoption</dt><dd>How many people actually use it. More usage burns more credits.</dd>
+  </dl>
+  <p class="warn">Hitting either end of <strong>any</strong> meter ends your rollout. So does losing every client.</p>
+  </details>
+  <details><summary>The client book</summary>
+  <p>You start with 5 clients. Each tile shows its vertical, seats and own adoption. Marketing and retail adopt fast; legal and healthcare crawl.</p>
+  <p>Healthy sentiment and adoption sign new clients. Clients with almost nobody logged in, or overrun by naysayers, churn.</p>
+  </details>
+  <details><summary>Win</summary>
+  <p>Have <strong>12 clients</strong> at <strong>20%+ adoption</strong> at the same time.</p>
+  </details>
+</aside>
+<main>
+<div id="quarter"></div>
+<div id="win" aria-live="polite"></div>
+<section id="book" aria-label="Client book"></section>
+<div id="meters"></div>
+<div id="stage">
+  <div id="card">
+    <div id="character"></div>
+    <div id="text" aria-live="polite"></div>
+    <div id="choiceLabel"></div>
+    <div id="hints"><span id="hintL"></span><span id="hintR"></span></div>
+  </div>
+</div>
+<div id="choices"><button id="btnL" type="button"></button><button id="btnR" type="button"></button></div>
+<div id="streak" aria-live="polite"></div>
+<div id="store" aria-label="Stored event cards"></div>
+<div id="picker"><label>Target client: <select id="pickSel"></select></label> <button id="pickGo" type="button">Play</button> <button id="pickX" type="button">Cancel</button></div>
+<div id="help">Drag the card left/right, or press ← / → (press once to preview, again to commit). Dots show which meters change, not which way.</div>
+</main>
+<aside class="side" aria-label="How to play">
+  <section class="key"><h3>How to play</h3>
+  <ol>
+    <li>Read the request on the card.</li>
+    <li>Drag the card partway, or press an arrow key once, to preview a choice. Dots appear above the meters it affects.</li>
+    <li>Drag past the edge or press the same arrow again to commit. The buttons below the card commit straight away.</li>
+  </ol>
+  </section>
+  <details><summary>Reading the dots</summary>
+  <p>A dot means that meter will move. Bigger dots mean bigger moves. They never tell you <em>which way</em>.</p>
+  </details>
+  <details><summary>Quarterly reviews</summary>
+  <p>Every 8 decisions, the numbers come in. If users <em>felt</em> more productive than they really were, expect a correction. Hype costs you later.</p>
+  </details>
+  <details><summary>Superusers ★ and naysayers ✖</summary>
+  <p>★ Superusers appear at high-adoption clients. They lift productivity and adoption but burn credits. Eventually they refer a new client, or run up a huge overage if your margin or mood is poor.</p>
+  <p>✖ Naysayers come from hype gaps, outages, caps and mandates. They drag sentiment and adoption and spread to other clients.</p>
+  </details>
+  <details><summary>World events</summary>
+  <p>Orange cards interrupt you: outages, price changes, free Copilot, leak headlines, mergers, and Hatz moving buttons around. They come more often as time goes on.</p>
+  </details>
+  <details><summary>Event store</summary>
+  <p>Keep one meter 10+ points above all the others for a few turns to earn a card for that meter. Hold the lead longer and it grows small → medium → large. Each extra card of the same color needs a longer streak. Play stored cards any time.</p>
+  <dl><dt>Adoption: Lunch &amp; Learn</dt><dd>Boost one client; large converts a naysayer into a superuser.</dd>
+  <dt>Productivity: Case Study</dt><dd>Small: sentiment + adoption at one client. Medium signs 1 client; large signs 2.</dd>
+  <dt>Credits: Credit Grant</dt><dd>Removes naysayers and stops a churn.</dd>
+  <dt>Sentiment: Exec Sponsor</dt><dd>Cancels the next world event.</dd></dl>
+  <p class="warn">The leading meter is the one nearest its own cliff.</p>
+  </details>
+  <details><summary>Tips</summary>
+  <ul>
+    <li>Payoffs lag; costs arrive now.</li>
+    <li>Choices compound. The stakes grow each quarter.</li>
+    <li>Some people come back. What you told them last time matters.</li>
+  </ul>
+  </details>
+</aside>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<div id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle"><div class="box" id="ovBox"><h2 id="ovTitle"></h2><p id="ovText"></p><p id="ovSub"></p><button id="ovBtn"></button></div></div>
+
+<script src="cards.js"></script>
+<script src="game.js"></script>
+<script src="emails.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

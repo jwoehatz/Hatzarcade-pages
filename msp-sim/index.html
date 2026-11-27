@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>MSP-Sim — Legends of the Helpdesk</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script type="module" crossorigin src="./assets/viewer-Jbb7zR-W.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/sim-HpAKaw_F.js">
+  <link rel="stylesheet" crossorigin href="./assets/viewer-Bc2vbWL-.css">
+</head>
+<body>
+  <header>
+    <h1>MSP-Sim <span class="dim">· legends of the helpdesk</span></h1>
+    <div id="clock" class="clock"></div>
+    <div class="controls">
+      <button data-speed="0">❚❚</button>
+      <button data-speed="1">1×</button>
+      <button data-speed="10">10×</button>
+      <button data-speed="100">100×</button>
+      <button id="step">step</button>
+      <span class="sep"></span>
+      <label>seed <input id="seed" size="8" /></label>
+      <label>MSPs <input id="cohort" type="number" min="1" max="200" value="25" style="width:4em" /></label>
+      <button id="restart">new world</button>
+      <button id="copy" title="Copy seed + param overrides">copy repro</button>
+    </div>
+  </header>
+  <main>
+    <section id="left">
+      <h2>Cohort</h2>
+      <table id="cohort-table"></table>
+      <h2>Inject announcement</h2>
+      <form id="inject">
+        <select id="tpl"></select>
+        <select id="channel"><option value="email">email</option><option value="in_app">in-app</option></select>
+        <label><input type="checkbox" id="documented" /> documented</label>
+        <label><input type="checkbox" id="collateral" /> collateral</label>
+        <button>send</button>
+      </form>
+      <details id="tuning">
+        <summary>Tuning <span class="dim">(all v1 rates are guesses)</span></summary>
+        <div id="params"></div>
+        <button id="reset-params" type="button">reset to defaults</button>
+      </details>
+    </section>
+    <section id="center">
+      <div class="feedbar">
+        <h2>Chronicle</h2>
+        <select id="f-msp"><option value="">all MSPs</option></select>
+        <select id="f-imp">
+          <option value="1">everything</option>
+          <option value="2" selected>notable</option>
+          <option value="3">major only</option>
+        </select>
+        <label><input type="checkbox" id="f-hist" /> history</label>
+        <label><input type="checkbox" id="f-follow" checked /> follow</label>
+      </div>
+      <div id="feed"></div>
+    </section>
+    <section id="right">
+      <div id="detail"><p class="dim">Click an MSP in the cohort table.</p></div>
+    </section>
+  </main>
+</body>
+</html>
