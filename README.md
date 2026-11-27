@@ -16,3 +16,5 @@ Pages at **https://jwoehatz.github.io/Hatzarcade-pages/**.
   skills, no internal notes.
 - When a game is added or removed in Hatzarcade, the landing page and the
   root directory page (`jwoehatz.github.io`) are updated in the same change.
+
+MSP-Sim, Rollout, and Rollout v2 are private-only and must not be republished.
