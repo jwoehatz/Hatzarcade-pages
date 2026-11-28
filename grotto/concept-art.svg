@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1080" role="img" aria-labelledby="title desc">
+<title id="title">The Grotto Below — a connected geological world</title><desc id="desc">Original conceptual cutaway: a forest pool above branching fractures and two crystal pockets, connected to a glowing deep intrusion. Gold arrows rise from depth; dashed cyan paths descend from the grotto. Diagram not to scale.</desc>
+<defs>
+ <linearGradient id="rock" x2=".4" y2="1"><stop stop-color="#455451"/><stop offset=".45" stop-color="#28373a"/><stop offset="1" stop-color="#453337"/></linearGradient>
+ <linearGradient id="melt" y2="1" x2="0"><stop stop-color="#ffe7a0"/><stop offset=".4" stop-color="#f6a65f"/><stop offset="1" stop-color="#ad4a43"/></linearGradient>
+ <linearGradient id="crystal"><stop stop-color="#d6eeef"/><stop offset=".45" stop-color="#81b4c0"/><stop offset=".5" stop-color="#e4f3ea"/><stop offset="1" stop-color="#527689"/></linearGradient>
+ <radialGradient id="halo"><stop stop-color="#f7a957" stop-opacity=".24"/><stop offset="1" stop-color="#f7a957" stop-opacity="0"/></radialGradient>
+ <pattern id="grain" width="44" height="37" patternUnits="userSpaceOnUse"><path d="M3 12l8-3m17 17l9 2M18 4l3 2" stroke="#d0c3a7" stroke-opacity=".12" fill="none"/></pattern>
+ <marker id="up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10" fill="none" stroke="#f2bd78" stroke-width="2"/></marker>
+ <marker id="down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5 0 10" fill="none" stroke="#8ad2d7" stroke-width="2"/></marker>
+ <g id="quartz"><path d="M-15 0v-59L0-85l16 26V0Z" fill="url(#crystal)" stroke="#c7e5e7"/><path d="M0-85V0M-15-59L0-49l16-10" fill="none" stroke="#f1f5e5" stroke-opacity=".7"/></g>
+ <g id="fern" fill="none" stroke="#67a28a" stroke-width="3"><path d="M0 0q-6-40-26-58M-9-26l-20-3m24 17l-20-2m11-26l-18-3M-9-26l6-18M-16-40l2-18"/></g>
+</defs>
+<rect width="1000" height="1080" rx="20" fill="#111f25"/>
+<ellipse cx="500" cy="940" rx="355" ry="75" fill="#080f15"/>
+<path d="M130 265L362 136 854 270 800 865 510 1010 192 860Z" fill="url(#rock)" stroke="#5c6965" stroke-width="2"/>
+<path d="M130 265L362 136 854 270 595 416Z" fill="#526d5c"/>
+<path d="M595 416L854 270 800 865 510 1010Z" fill="#101e27" opacity=".6"/>
+<path d="M130 265L595 416 510 1010 192 860Z" fill="url(#grain)"/>
+<g fill="none" stroke="#a0a390" opacity=".2" stroke-width="3"><path d="M151 384l399 137m-389-62l377 138M175 650l347 122m-341-29l331 129"/><path d="M590 472l247-134M570 620l255-132M550 778l260-132"/></g>
+<path d="M260 252q43-105 174-47l188 66q20 25-38 62l-103 30-196-62Z" fill="#172f33" stroke="#739b89" stroke-width="8"/>
+<path d="M285 271q80-45 163-9l123 38-93 34Z" fill="#57999e"/>
+<path d="M328 278l109 30m-67-17l104 30" stroke="#afd9cd" stroke-width="3" opacity=".6"/>
+<path d="M416 176l-11 65 32 11 10-67Z" fill="#a0d6d0" opacity=".8"/>
+<g stroke="#40584a" stroke-width="12"><path d="M218 249v-91m75 40V96m236 122v-86m169 134v-91m-80 72v-84"/></g>
+<g fill="#2b6357" stroke="#477e66" stroke-width="2"><path d="M163 162l53-83 58 88-56 24Z"/><path d="M229 108l66-71 60 86-57 25Z"/><path d="M485 144l42-70 48 81-46 24Z"/><path d="M652 188l46-77 55 90-52 23Z"/><path d="M575 170l42-62 48 80-50 15Z"/></g>
+<use href="#fern" transform="translate(239 288)"/><use href="#fern" transform="translate(563 322) scale(-1 1)"/><use href="#fern" transform="translate(712 285)"/>
+<ellipse cx="471" cy="855" rx="219" ry="170" fill="url(#halo)"/>
+<g fill="none" stroke="#101c24" stroke-linecap="round" stroke-linejoin="round"><path d="M466 864L440 764 477 695 420 608 451 521 401 438 426 357" stroke-width="23"/><path d="M450 740l124-71 63-113-60-81 66-114m-227 257l-100-52-28-109m190 233l105 70 71-20" stroke-width="12"/><path d="M454 524l84-86-15-51m-120 59l-70-47-20-74m265 152l-3-83 63-69m-23 73l89-24m-32 9l20-70m-248 49l-49-68m95 92l35-60" stroke-width="4"/></g>
+<g fill="none" stroke="#e7b17a" stroke-linecap="round"><path d="M466 864L440 764 477 695 420 608 451 521 401 438" stroke-width="6"/><path d="M450 740l124-71 63-113-60-81m-161 143l-100-52" stroke-width="3"/><path d="M454 524l84-86m-135 8l-70-47m245 78l-3-83 63-69m-23 73l89-24m-270 4l-49-68" stroke-width="1.5"/></g>
+<path d="M327 545Q345 484 426 510L477 559 448 616 364 613 320 582Z" fill="#101d27" stroke="#b5a38c" stroke-width="12"/>
+<path d="M521 671q-5-63 62-79l73 26 14 61-60 40-66-12Z" fill="#101d27" stroke="#b3a28e" stroke-width="12"/>
+<use href="#quartz" transform="translate(378 602) rotate(-15) scale(.8)"/><use href="#quartz" transform="translate(414 600) rotate(13) scale(.68)"/>
+<g fill="#81b69b" stroke="#bbdac0" stroke-width="1.5"><path d="M558 698l-14-65 9-11 11 8 10 65Z"/><path d="M581 703l5-86 9-9 9 11-7 80Z"/><path d="M613 690l15-57 9-7 7 12-15 45Z"/></g>
+<g fill="#a86273" stroke="#db9d9a" stroke-width="2"><path d="M290 670l16-13 18 9 2 21-19 13-18-12Z"/><path d="M317 705l12-10 16 7 1 17-15 9-14-9Z"/></g>
+<path d="M349 874q5-71 91-64 54-35 111 13 52 4 43 62l-75 35-104-12Z" fill="url(#melt)" stroke="#f6c580" stroke-width="3"/>
+<g fill="none" stroke="#f2bd78" stroke-width="3" marker-end="url(#up)"><path d="M452 805l-7-32 24-52"/><path d="M437 643l-12-27 15-49"/><path d="M582 639l44-68"/></g>
+<g fill="none" stroke="#8ad2d7" stroke-width="3" stroke-dasharray="7 8" marker-end="url(#down)"><path d="M463 331l-20 69-21 30 18 45"/><path d="M614 333l-29 62 9 47-13 25"/></g>
+<g font-family="system-ui,sans-serif" font-size="17" fill="#d2dfd9"><g fill="none" stroke="#8fa59e" stroke-width="1"><path d="M741 180h104v46"/><path d="M730 410h145"/><path d="M654 628h221"/><path d="M590 876h285"/><path d="M302 682H96"/></g><text x="741" y="167">GROTTO RECHARGE</text><text x="728" y="400">MICROFRACTURES</text><text x="728" y="615">INHERITED POCKETS</text><text x="688" y="861">DEEP INTRUSION</text><text x="55" y="714">GARNET IN HOST</text></g>
+<text x="45" y="1033" font-family="system-ui,sans-serif" font-size="15" letter-spacing="2" fill="#91aaa7">CONCEPT STUDY · NOT TO SCALE · NOT A GAMEPLAY CAPTURE</text>
+</svg>
