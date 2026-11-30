@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idle + Chief-of-Staff decisions for The Grotto Below — research brief</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #14161a; color: #e8e8e8; font: 1rem/1.6 system-ui, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .5rem; color: #9ec5ff; }
+  h3 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
+  .sub { color: #c4c8d4; margin: 0 0 1.5rem; }
+  .note { border-left: 3px solid #d9b45a; padding: .5rem .875rem; background: #1f232b; margin: 1rem 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: .5rem 0; }
+  th, td { border: 1px solid #2a2e36; padding: .375rem .5rem; text-align: left; vertical-align: top; }
+  th { background: #1f232b; }
+  code { font-family: ui-monospace, monospace; font-size: .875em; background: #1f232b; padding: 0 .25em; border-radius: 3px; }
+  a { color: #9ec5ff; }
+  .conf { color: #d9b45a; font-size: .875rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Idle + Chief-of-Staff decisions for The Grotto Below</h1>
+<p class="sub">Research brief, 30 November 2026. Design research, not canon and not a shipped feature.</p>
+
+<p><strong>The idea:</strong> the world plays itself. At the right moments, the player gets a decision card in the style of a Chief of Staff, with two or three options and the recommended one listed first. The player can also ask for a card to change the planned course. The prototype host is <a href="./concept.html">The Grotto Below</a>, a deterministic geoscience sandbox with a jungle grotto above, a crystal pocket below and water parcels moving between them.</p>
+
+<div class="note"><strong>Evidence limits.</strong> Questions 1 and 2 come from a small source set: two Wikipedia articles and one internal prototype. The literature search planned for those questions did not finish. Questions 3–5 are checked against Grotto's source code. Treat the cadence numbers as starting points for a playtest, not findings.</div>
+
+<h2>1. Prior art</h2>
+<p class="conf">Confidence: medium on the two titles below, low on lessons beyond them.</p>
+<table>
+<tr><th>Game</th><th>What plays itself</th><th>What the player decides</th><th>Cadence</th></tr>
+<tr><td>Reigns: Her Majesty (Nerial, 2017)</td><td>Four kingdom metrics drift as advisors bring requests</td><td>Swipe left or right to accept or reject each advisor card (two options)</td><td>Continuous card stream. A reign ends when a metric hits its floor or ceiling.</td></tr>
+<tr><td>King of Dragon Pass (A Sharp, 1999)</td><td>Clan life runs through the seasons, and random events come from a pool of hundreds</td><td>Two macro-level decisions per season, plus event responses shaped by earlier choices</td><td>Two decisions per season, five seasons a year</td></tr>
+</table>
+<p>Sources: https://en.wikipedia.org/wiki/Reigns:_Her_Majesty · https://en.wikipedia.org/wiki/King_of_Dragon_Pass</p>
+<p>A private prototype in this arcade adds a pattern: cards drawn on a deterministic sim tick, a fixed cooldown after each choice, per-card cooldowns, and state gates so a card only appears when its condition holds. The card controller uses its own random stream and never changes the sim's tick order.</p>
+<h3>Lessons that transfer to a kid-friendly sandbox</h3>
+<ul>
+<li><strong>Few, consequential decisions beat many small ones.</strong> King of Dragon Pass budgets about two per season.</li>
+<li><strong>Cards should come from world state, not a clock.</strong> King of Dragon Pass events "are often influenced by previous decisions and outcomes."</li>
+<li><strong>Show the result straight away.</strong> Reigns shows each choice's effect on the metrics immediately.</li>
+<li><strong>Repetition is the known weakness.</strong> Critics said Reigns: Her Majesty "suffers from repetition", so the card pool needs variety or cards need state-specific text.</li>
+</ul>
+<p>Reigns has no "recommended option". Recommending one option first is this design's own idea, borrowed from how a Chief of Staff briefs, and it needs a playtest.</p>
+
+<h2>2. Decision-card cadence</h2>
+<p class="conf">Confidence: low. These are design proposals; the literature review did not finish.</p>
+<ul>
+<li><strong>Triggers:</strong> event-driven first. A card appears when the sim reaches a state worth deciding about, such as a gate blocked or a pool overflowing.</li>
+<li><strong>Cooldown:</strong> a minimum gap in sim time after each card stops cards from piling up, however busy the world gets.</li>
+<li><strong>Fallback:</strong> if nothing has triggered for a long while, relax a state gate a little. Don't fire a timer card, because timer cards with nothing behind them read as fake.</li>
+<li><strong>Starting value:</strong> about one card per 2–3 minutes of real play, then adjust after a playtest. Grotto runs at about 60 beats a second at normal pace, so count this in wall-clock time or in roughly 9,000 beats, not hundreds.</li>
+<li><strong>Player-requested cards:</strong> an "Ask" button that opens a card when the player wants one keeps them in charge between prompts.</li>
+</ul>
+
+<h2>3. Fit to The Grotto Below</h2>
+<p class="conf">Confidence: high. Each point below was checked against the source.</p>
+<h3>(a) Cards from the existing event-chain gates: yes</h3>
+<p>When a tagged parcel (storm runoff or ash) reaches the pocket, the sim checks conditions and records honest no-change results, such as "the pocket lacked room or fluid". Those blocked gates make good triggers. A card can offer a way to supply the missing condition, so a silent no-change becomes a decision. The card layer should read the same pocket fields rather than duplicate the gate logic. If both places need the check, extract a shared predicate.</p>
+<h3>(b) Determinism: safe if each choice becomes a queued action</h3>
+<p>The sim already queues player actions and applies them at the start of the next beat. Scheduled actions use the same path. Both queues are already saved in the snapshot. The standard pattern is:</p>
+<ul>
+<li>When a card opens, stop stepping and clear the frame accumulator. The sim is never mid-beat.</li>
+<li>The player's choice calls the existing action queue. Click handlers never change sim state directly.</li>
+<li>Record each choice in an additive <code>cardLog</code> as <code>{beat, cardId, optionId}</code>, so a replay can reproduce it.</li>
+<li>The card layer uses no randomness. If it ever needs some, give it a new named stream so existing streams stay unchanged.</li>
+</ul>
+<h3>(c) Smallest vertical slice</h3>
+<table>
+<tr><th>Step</th><th>What happens</th></tr>
+<tr><td>Idle</td><td>The world runs with no input, and the history strip shows dispatches and arrivals.</td></tr>
+<tr><td>Trigger</td><td>Storm water arrives at a full pocket. The sim records no change, and a card appears: "Storm water reached the pocket with no room."</td></tr>
+<tr><td>Pick</td><td>"Tremor to open a route" (recommended) or "Wait". The choice is queued and logged.</td></tr>
+<tr><td>Consequence</td><td>On the next beat the tremor applies, and within a second the history strip shows the segment opening.</td></tr>
+</table>
+<p>The longer chain (a later parcel adding an outer crystal zone) depends on parcel travel time. Mark it as "pending" rather than promising it within one second.</p>
+
+<h2>4. Risks</h2>
+<table>
+<tr><th>Failure mode</th><th>Mitigation</th></tr>
+<tr><td>Replay drift: the card layer draws from a sim random stream and shifts every later result</td><td>No randomness in the card layer, or a separate named stream. A smoke test saves with a queued choice, loads, steps, and compares the result to an uninterrupted run.</td></tr>
+<tr><td>Fake choices: two options with the same effect</td><td>Each option maps to a different action, and a test checks that the outcomes differ in at least one recorded quantity. Option text names the outcome.</td></tr>
+<tr><td>Idle stretches with nothing to decide</td><td>State-driven triggers plus a gently relaxing gate after long quiet spells, and an "Ask" button. Watching remains valid play in this game.</td></tr>
+</table>
+
+<h2>5. Scope and size</h2>
+<p class="conf">Confidence: medium. This is an estimate.</p>
+<ul>
+<li>A new card module of roughly 300–400 lines, plus small additions to the page and an additive save field. That comes to about <strong>+8–12 KB</strong> on a game of about 68 KB, well under the 250 KB limit for a Lite edition.</li>
+<li>The game is a small set of plain modules (page, sim and render), not one inlined file, so the "single file" wording doesn't apply as written.</li>
+<li>The card layer is optional on top of a sandbox that already works on its own. A Lite slice stays fun without it, and a Full edition could extend it.</li>
+</ul>
+
+<h2>Open questions</h2>
+<ul>
+<li>Should a card wait while the player has paused on purpose, and only appear after they press Play?</li>
+<li>What cadence works for young players? This needs a playtest.</li>
+<li>Published research on interrupt cadence in idle games was not reviewed.</li>
+</ul>
+</main>
+</body>
+</html>
