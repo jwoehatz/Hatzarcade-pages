@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Riftkeepers — an aspirational concept wiki</title>
+<meta name="description" content="Aspirational wiki for Riftkeepers: an end-Triassic geologic-forces strategy game. Features, mechanics, game loops and a range of concept-art directions.">
+<style>
+:root{color-scheme:dark;--bg:#16110f;--panel:#211a16;--ink:#ece3d6;--dim:#b3a493;--lava:#f08a3c;--ember:#ffcf6b;--lake:#6fb3c2;--fern:#8fbf6a;--line:#3d3029}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.72 system-ui,sans-serif}
+a{color:var(--lake);text-underline-offset:4px}a:hover{color:var(--ember)}a:focus-visible{outline:3px solid var(--ember);outline-offset:4px}
+header,main,footer{max-width:1250px;margin:auto;padding:34px}header{padding-top:60px;border-bottom:1px solid var(--line)}
+.eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--lava)}
+h1,h2,h3{font-family:Georgia,serif;font-weight:400;line-height:1.15}h1{font-size:clamp(48px,7vw,92px);margin:16px 0}h2{font-size:36px;margin:0 0 20px}h3{font-size:23px;margin:0 0 10px}
+.lede{font:23px/1.55 Georgia,serif;max-width:860px;color:#dccfbd}
+.status{border-left:3px solid var(--lava);padding:10px 20px;background:var(--panel);max-width:940px;font-size:15px}
+.layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:46px}
+nav{position:sticky;top:28px;align-self:start;font-size:14px}nav a{display:block;padding:6px 0;text-decoration:none}
+section{margin-bottom:70px;max-width:980px}section p{max-width:78ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);padding:20px;border-radius:6px}.card p{font-size:15px;margin:.4em 0}
+.tag{display:inline-block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:2px 8px;border-radius:3px;margin-bottom:8px}
+.plan{background:#2d3b2a;color:#bfe3a5}.prop{background:#4a2d1b;color:var(--ember)}.stretch{background:#2b2a44;color:#c3c0ff}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:13px 10px}th{color:var(--ember);font-weight:500}
+blockquote{margin:24px 0;border-left:2px solid var(--lava);padding:0 22px;font:23px/1.5 Georgia,serif;color:#e6d6c0}
+.art{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:22px}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+figure svg{display:block;width:100%;height:auto}figcaption{padding:14px 18px;font-size:14px;color:var(--dim)}figcaption b{color:var(--ink);font-weight:600}
+.loop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px}.loop span{background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:20px}.loop i{color:var(--lava);font-style:normal}
+details{background:var(--panel);border:1px solid var(--line);padding:14px 18px;border-radius:6px;margin:10px 0}summary{cursor:pointer;color:var(--ember)}
+footer{border-top:1px solid var(--line);font-size:14px;color:var(--dim)}
+@media(max-width:860px){.layout{grid-template-columns:1fr}nav{position:static}.art{grid-template-columns:1fr}}
+</style></head><body>
+<header>
+<div class="eyebrow">Hatzarcade · aspirational concept wiki</div>
+<h1>Riftkeepers</h1>
+<p class="lede">For a hundred million years, Pangea's heart was a dry, continental interior far from any sea. Then it began to tear. The rifts filled with great lakes, and for millions of years the valleys held a paradise the supercontinent had never known: fish flocks splitting into new species every few lake cycles, gliding reptiles, swamp forests. 201.6 million years ago, the same rifts ignite. You can't stop the breakup. You decide how much of the paradise survives it.</p>
+<div class="art" style="margin:24px 0">
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Lush rift lake in its paradise phase, teeming with fish, gliders and forest">
+<defs><linearGradient id="psky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd2d8"/><stop offset="1" stop-color="#f2e2b0"/></linearGradient>
+<linearGradient id="plk2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f9aa8"/><stop offset="1" stop-color="#0f3a48"/></linearGradient></defs>
+<rect width="640" height="360" fill="url(#psky2)"/>
+<path d="M0 110 L120 70 L200 100 L0 140Z" fill="#7a9a7a"/><path d="M440 100 L560 50 L640 80 L640 130 L440 130Z" fill="#6a8a6e"/>
+<path d="M0 140 Q320 120 640 130 L640 175 L0 175Z" fill="#4f7a45"/>
+<g fill="#2f5a33"><path d="M30 150 l10 -60 l10 60z"/><path d="M60 148 l8 -46 l8 46z"/><path d="M560 140 l11 -64 l11 64z"/><path d="M596 142 l8 -48 l8 48z"/><path d="M500 146 l7 -40 l7 40z"/></g>
+<g stroke="#5f9a4a" stroke-width="2.5" fill="none"><path d="M110 172 q-14 -20 -26 -24"/><path d="M110 172 q2 -22 10 -30"/><path d="M110 172 q14 -18 28 -20"/><path d="M450 172 q-12 -18 -24 -22"/><path d="M450 172 q14 -18 26 -18"/></g>
+<rect y="172" width="640" height="188" fill="url(#plk2)"/>
+<path d="M0 172 Q160 168 320 172 T640 172" stroke="#e6fbff" stroke-width="1.5" fill="none" opacity=".8"/>
+<g fill="#f3c56a" opacity=".9"><path d="M80 220 l14 -5 l0 10z m-8 -5 a10 5 0 1 0 0.1 0z"/></g>
+<g id="f2"><ellipse cx="0" cy="0" rx="9" ry="3.6"/><path d="M8 0 l6 -4 v8z"/></g>
+<g fill="#f3c56a"><use href="#f2" x="90" y="215"/><use href="#f2" x="112" y="222"/><use href="#f2" x="104" y="232"/><use href="#f2" x="130" y="214"/><use href="#f2" x="124" y="240"/></g>
+<g fill="#ef8a5a"><use href="#f2" x="300" y="250"/><use href="#f2" x="320" y="258"/><use href="#f2" x="316" y="242"/><use href="#f2" x="338" y="252"/></g>
+<g fill="#b9e07a"><use href="#f2" x="470" y="300"/><use href="#f2" x="492" y="292"/><use href="#f2" x="488" y="310"/><use href="#f2" x="510" y="302"/></g>
+<path d="M200 320 q40 -16 80 -6 l14 -8 v18 l-14 -6 q-40 12 -80 2z" fill="#0b2630"/>
+<g fill="#4a3a2a"><path d="M240 90 l-18 -6 l18 3 l18 -3z"/><path d="M380 70 l-14 -5 l14 2 l14 -2z"/></g>
+<g fill="#ffffff" opacity=".5"><circle cx="160" cy="200" r="1.5"/><circle cx="420" cy="230" r="1.5"/><circle cx="260" cy="280" r="1.5"/></g>
+<text x="16" y="24" font-family="Georgia" font-size="14" fill="#1d3a33">ACT 0 · THE LONG PARADISE · 3 SPECIES FLOCKS · 41 ENDEMICS</text>
+<text x="16" y="348" font-family="Georgia" font-style="italic" font-size="13" fill="#d8f2f4">Life Pangea had not seen in a hundred million years.</text>
+</svg><figcaption><b>H · The long paradise (the opening image).</b> A sunlit rift lake in its prime. Three colour-variant fish flocks show speciation at a glance, with a coelacanth below, gliders over the canopy, and fern and conifer margins. It's bright and green, the deliberate opposite of the ash and fire to come. Every later direction should be read as this image being lost.</figcaption></figure>
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Pangea map with three rift fronts linked by a strain line">
+<rect width="640" height="360" fill="#0f1a22"/>
+<g stroke="#1e3140" stroke-width="1">
+<path d="M0 60 H640 M0 120 H640 M0 180 H640 M0 240 H640 M0 300 H640"/><path d="M80 0 V360 M160 0 V360 M240 0 V360 M320 0 V360 M400 0 V360 M480 0 V360 M560 0 V360"/></g>
+<path d="M120 40 Q240 20 330 60 Q420 40 520 80 Q560 160 500 240 Q430 320 330 300 Q240 330 170 280 Q90 220 100 140Z" fill="#c9a77a"/>
+<path d="M300 70 Q310 140 300 200 Q296 250 320 300" stroke="#e2552a" stroke-width="4" fill="none" stroke-dasharray="10 6"/>
+<g font-family="Georgia" font-size="13" fill="#1c1410">
+<circle cx="285" cy="130" r="9" fill="#6fb3c2" stroke="#1c1410"/><text x="190" y="128">A · Hartford</text>
+<circle cx="325" cy="215" r="9" fill="#f08a3c" stroke="#1c1410"/><text x="340" y="220">B · Atlas</text>
+<circle cx="350" cy="78" r="9" fill="#a6a1d6" stroke="#1c1410"/><text x="364" y="82">C · UK seams (British Isles)</text></g>
+<g fill="#e8d3ad" fill-opacity=".35" stroke="#5a4630" stroke-width="1.2" stroke-dasharray="2 3">
+<path d="M334 196 Q385 186 440 200 Q472 232 452 270 Q424 300 382 304 Q348 288 338 252 Q328 222 334 196Z"/></g>
+<g font-family="Georgia" font-style="italic" font-size="11" fill="#5a4630"><text x="392" y="262">future Africa</text></g>
+<path d="M285 130 L350 78 L325 215 Z" fill="none" stroke="#ffcf6b" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="20" y="30" font-family="Georgia" font-size="16" fill="#ecdcc0">PANGEA · 201.6 Ma · GLOBAL STRAIN 62%</text>
+<rect x="20" y="320" width="200" height="10" fill="#22313b"/><rect x="20" y="320" width="124" height="10" fill="#e2552a"/>
+</svg><figcaption><b>C · Strategic atlas (the stress budget).</b> A survey-chart Pangea with the three fronts tied by a strain triangle. Dashed ghost outlines mark roughly where the crust that becomes Africa sits inside Pangea at 201.6 Ma. It serves as the campaign map for the stretch three-front build.</figcaption></figure>
+</div>
+<p class="status"><b>Status:</b> Slice 1 (headless sim) started 2026-12-01, local only — not published. MVP locked 2026-11-27 (Hartford, Acts I–II, 169–233 KB). Items tagged <span class="tag plan">plan</span> come from the locked design. <span class="tag prop">proposal</span> items are new ideas on this page. <span class="tag stretch">stretch</span> items are post-MVP ambitions.</p>
+<details id="slice1" open>
+<summary>Slice 1 — headless sim (what this cut actually is)</summary>
+<p>Slice 1 is a <b>headless model</b>: JavaScript you can step from the command line, with no canvas and no page. One <code>step()</code> is one ~20-kyr precession cycle. It proves the Hartford loop before anyone draws a cross-section.</p>
+<p><b>In this cut:</b> five lake states (deep / fluctuating / playa / erg / lava-flooded); the border-fault slip lever 0–3; six taxa with depth-tolerance bands and a corridor that can sever gene flow; a second stake (<code>settlements</code>, an integer the fault can drown) so the lever is a tradeoff, not a dial; loss carry-forward so Act I's lake and taxa become Act II's starting strata, including a dead basin.</p>
+<p><b>Exit check:</b> a sealed-lever run (<code>slip=0</code>) and a max-lever run (<code>slip=3</code>) must diverge on depth and at least one taxon within 3 cycles. Same seed twice must match. A bad save loads a fresh world plus a notice, never a throw.</p>
+<p><b>Not this cut:</b> no picture of the rift, no slow-time dike, no Atlas or UK fronts, no 12-taxon paradise, no sound. Those wait on later slices. Plan: <code>PLAN-SLICE1.md</code>.</p>
+</details>
+</header>
+<main class="layout">
+<nav aria-label="Contents">
+<a href="#pitch">Pitch &amp; pillars</a><a href="#slice1">Slice 1</a><a href="#world">The world</a><a href="#loops">Game loops</a><a href="#mechanics">Mechanics</a><a href="#fronts">The three fronts</a><a href="#features">Proposed features</a><a href="#campaign">Campaign</a><a href="#art">Concept art</a><a href="#audio">Sound</a><a href="#scope">Scope &amp; roadmap</a><a href="#science">Science</a>
+</nav>
+<article>
+
+<section id="pitch">
+<h2>Negotiate with a planet.</h2>
+<p><b>The emotional core is the paradise, not the catastrophe.</b> Rifting gives before it takes. Pangea's assembly had merged coastlines and dried out the interior. Rifting cut new deep, isolated basins into that interior, and each basin became its own lake-world full of endemic life. The player should spend long enough in the paradise to love it, so that CAMP costs something.</p>
+<p>Riftkeepers is a systems-driven strategy game played on a live geologic cross-section. Think <i>Frostpunk</i> crisis pressure, <i>Terraformers</i>-scale levers and <i>Into the Breach</i> readable consequences, but your levers are faults, dikes, lakes and sediment. Every force helps something and harms something else. There's no villain and no win screen. The historical extinction is par, and the game asks how much better it could have gone.</p>
+<blockquote>“In your timeline, the Jurassic dawn belongs to…”</blockquote>
+<p>That unfinished sentence is the game's ending. The epilogue is generated from which taxa you carried through, so every run closes with a different inheritance — fishes and ferns in one timeline, dinosaurs early in another. The historical outcome (severe but not total turnover, dinosaurs on top) is just one of the sentences the ledger can write.</p>
+<div class="cards">
+<div class="card"><span class="tag plan">pillar</span><h3>No villains, only tradeoffs</h3><p>Every lever has a cost. Deep lakes preserve fossils and risk anoxia. Dry lakes risk desiccation.</p><p>There is no enemy and no disaster to defeat — the antagonist is arithmetic. Deepening the lake gives fish perennial water and the best fossil preservation, but a deep basin stratifies, and stratified bottom water can lose its oxygen and kill the fishery wholesale. Letting the lake dry protects nothing either: a playa runs a desiccation clock. Every choice buys something with something else, so the game is a budget, not a battle.</p></div>
+<div class="card"><span class="tag plan">pillar</span><h3>The cross-section is the game</h3><p>You grab the fault instead of a slider in a menu. Strata, dikes and the lake surface are the interface.</p><p>Most strategy games bury their state in menus. Here the geology <i>is</i> the HUD: the border fault has a gold grab handle, the strata you've accumulated are your score, the lake surface visibly breathes with each 20-kyr cycle, and a dike glows as it climbs. If a number matters, you can see it in the rock, which means you can learn the game by looking at it.</p></div>
+<div class="card"><span class="tag plan">pillar</span><h3>Geologic time, human decisions</h3><p>Fast-forward 20 kyr per turn, then drop into slow time while a dike climbs toward the lake.</p><p>The game runs at two speeds. In fast time one turn is a ~20,000-year precession cycle — the wobble in Earth's orbit that paces wet and dry climate bands — so you play lake decades the way a farmer plays seasons. When a dike rises, the clock drops to days and years and the dike tip creeps visibly up the section. The contrast is the point: geology is slow until it isn't.</p></div>
+<div class="card"><span class="tag plan">pillar</span><h3>Losing is canonical</h3><p>A dead basin becomes a barren interval in the rock, and play continues with fewer species.</p><p>There is no game-over screen. If you lose the fish fauna, the next act's strata literally open with a barren band — the rock remembers — and you keep playing an impoverished world. The real end-Triassic extinction is the historical baseline, treated as par; the game only asks how much better than par your Jurassic starts.</p></div>
+<div class="card"><span class="tag prop">pillar · proposed</span><h3>Paradise first</h3><p>The rift is a cradle before it is a wound. The same faults that later feed magma first build the lakes where new species arise. Players should feel the abundance before they defend it.</p><p>This is the page's one amendment to the locked design, and it's geologically fair: the rifting that eventually fed CAMP magma is the same extension that carved the deep lake basins where semionotid fishes radiated. Paradise and catastrophe are not opposites in this story — they are the same tectonics at two different moments. The game wants you to spend long enough in the first moment that the second one costs something.</p></div>
+<div class="card"><span class="tag plan">pillar</span><h3>Science as mechanics</h3><p>Milankovitch pacing, thermogenic CO₂, sill-before-flow staging and suture reactivation are all systems you can play with.</p><p>Nothing here is flavor text. Orbital pacing is the turn clock; thermogenic CO₂ (magma cooking buried carbon-rich sediment) is a hazard you can pre-empt by capping strata; the observed ~100-kyr gap between intrusive sills and the first lava flows is the player's strategic window; old suture zones are pressure valves. Each mechanic has a paper behind it (see the Science section), so playing the game teaches the actual geology of the end-Triassic.</p></div>
+</div>
+</section>
+
+<section id="world">
+<h2>Pangea at the breaking point.</h2>
+<h3>Before the fire: the long paradise <span class="tag prop">proposal</span></h3>
+<p>Supercontinents are hard on life. Pangea's assembly merged once-separate coastlines, removed the barriers between faunas and created a vast seasonal interior far from the ocean. Through the Late Triassic, the Newark Supergroup rifts (Hartford, Newark, Deep River, Fundy) broke that interior into a chain of deep, isolated lake basins. Each one was a fresh evolutionary island in the middle of a continent. The best-known example is the <b>semionotid fishes</b>, which radiated into lake-specific species flocks. They're often compared to the cichlids of today's East African rift lakes, which is the same story 200 million years apart.</p>
+<p>That's the game's emotional bet: rifts make paradise <i>and</i> catastrophe, and the player loves one before having to manage the other.</p>
+<p>The map is late-Rhaetian Pangea, centred on the incipient Central Atlantic rift. Three fronts share one extensional strain budget, and each runs on its own clock.</p>
+<p>In plain terms: Pangea is being pulled apart, and the stretching has to go somewhere every turn. You allocate it between three places — a Connecticut rift lake, Moroccan magma plumbing, and old wound-lines in the British crust. Strain you don't place deliberately compounds, and at maximum the game forces a rupture: an uncontrolled dike injection at the worst location. The three fronts are the same force wearing three different masks.</p>
+<table><tr><th>Front</th><th>Real basis</th><th>Role</th><th>Signature mechanic</th></tr>
+<tr><td><b>A · Hartford Basin</b> (CT/MA)</td><td>Eastern border-fault half-graben, Van Houten lake cycles, Talcott/Holyoke/Hampden basalts</td><td>Home basin, rhythm and habitat</td><td>Fault slip and lake-state management</td></tr>
+<tr><td><b>B · Atlas &amp; Argana</b> (Morocco)</td><td>Four basalt units with 300 m+ piles, Foum Zguid dike, Amelal/Kakoulima sills</td><td>The eruption engine</td><td>Magma routing and pulse staging</td></tr>
+<tr><td><b>C · UK suture seams</b></td><td>Iapetus Suture, Minch and Hebrides half-grabens, Arran New Red Sandstone</td><td>The pressure valve</td><td>Suture tapping and attention</td></tr></table>
+<p>A note on the table: the <b>real basis</b> column is the actual geology each front is built on. The Hartford Basin (A) is a half-graben — a basin that tips toward one big bounding fault — whose rocks record orbitally-paced lake cycles and three flood-basalt flows. Morocco (B) holds the thickest African lava piles of the Central Atlantic Magmatic Province, fed by giant dikes and sills that were emplaced before the first flows. The UK (C) is stitched together from ancient continents along the closed Iapetus Suture, and those old seams are where the game lets you quietly absorb strain. One honesty note the game wears openly: the UK's famous Skye and Mull lavas come ~60 million years later, in the Palaeogene — at 201.6 Ma the UK front is quiet, and its gameplay is slowness itself.</p>
+</section>
+
+<section id="loops">
+<h2>Three loops, three clocks.</h2>
+<h3>Turn loop — one precession cycle (~20 kyr) <span class="tag plan">plan</span></h3>
+<div class="loop"><span>Read orbital forecast</span><i>→</i><span>Set fault slip and sediment route</span><i>→</i><span>Resolve the cycle</span><i>→</i><span>Taxa respond within tolerance bands</span><i>→</i><span>New stratum laid on the ledger</span><i>↺</i></div>
+<p>Eccentricity (100 and 405 kyr) raises and lowers the lake baseline like a tide chart. Build in wet phases and survive the dry ones.</p>
+<p>Why this works: the real Hartford rock record is famous for <b>Van Houten cycles</b> — lake-depth oscillations paced by the ~20-kyr precession wobble, stacked into wetter and drier packages by longer orbital cycles. The game turns that directly into turns: each turn the lake depth moves, and the longer eccentricity "tide" decides whether this decade of turns trends wet or dry. Because orbital mechanics are deterministic, the forecast is exact — the uncertainty is never in the clock, only in what your biosphere can survive.</p>
+<h3>Crisis loop — slow time <span class="tag plan">plan</span></h3>
+<div class="loop"><span>Dike warning</span><i>→</i><span>Spend TAP: deflect, dam or accept</span><i>→</i><span>Eruption resolves</span><i>→</i><span>Volcanic winter</span><i>→</i><span>Weathering reward</span></div>
+<p>The clock drops from millennia to years. The dike tip creeps visibly up the section, and every second you hesitate it gets closer to the organic-rich shale.</p>
+<p>This is the game's crisis mode, and it exists because that is how dikes actually behave: a vertical sheet of magma that propagates through the crust over hours to weeks, visible (in the game) before it erupts. You hold a small budget of tectonic action points and three honest options — deflect the dike into a harmless sill, dam the lake to blunt the eruption, or accept it and cash in the weathering reward later. Hesitation is itself a choice: an unchosen dike erupts, and if it crosses buried carbon-rich shale it bakes them, releasing a pulse of thermogenic CO₂ that warms the whole map.</p>
+<h3>Campaign loop — the biosphere ledger <span class="tag plan">plan</span></h3>
+<div class="loop"><span>Act ends</span><i>→</i><span>Lake state becomes the next act's starting strata</span><i>→</i><span>Surviving taxa carry forward</span><i>→</i><span>Epilogue written from the ledger</span></div>
+<p>This is the "losing is canonical" pillar as a machine. Nothing resets between acts: the lake state you end Act I with is the strata Act II begins on, and the taxa you kept are the cast Act II inherits. A basin you let die starts the next act as a barren interval — still playable, permanently poorer. The epilogue is then generated from the accumulated ledger, so every run ends with a different sentence: "In your timeline, the Jurassic dawn belongs to…".</p>
+<h3>Flourishing loop — the paradise grows <span class="tag prop">proposal</span></h3>
+<div class="loop"><span>Isolate a basin</span><i>→</i><span>Lake cycles pulse</span><i>→</i><span>Species flock splits</span><i>→</i><span>New endemic logged</span><i>→</i><span>Cross-section fills with life</span><i>↺</i></div>
+<p>In Act 0 and Act I, the score goes <i>up</i>. Stable, isolated deep lakes produce speciation events. Connected lakes share species and spread risk, but they speciate more slowly. That's the first real tradeoff, and it pays off later: isolated endemics are glorious and fragile, while connected faunas are humbler and survive.</p>
+<h3>Meta loop — the Codex <span class="tag prop">proposal</span></h3>
+<p>Each run unlocks real-science codex pages tied to what you saw: the Westfield Bed, the fern spike, the Pompton Ashes. Codex entries never change balance. They turn a loss into "I learned how the real one went."</p>
+<p>The named things are real: the Westfield Bed is a chemically stratified deep-lake interval in the Hartford record; the fern spike is the real palynological pattern where fern spores flood in after each volcanic winter, before slower conifers return; the Pompton Ashes are ash layers in the Newark basin, possibly blown from a Moroccan dike hundreds of kilometres away. The codex is the game's way of saying the history you just played has a source list.</p>
+</section>
+
+<section id="mechanics">
+<h2>Mechanics.</h2>
+<h3>Six verbs</h3>
+<table><tr><th>Verb</th><th>Effect</th><th>Cost</th><th></th></tr>
+<tr><td>Fault slip</td><td>Deepens the basin and opens or closes conduits</td><td>Quakes and seiches; floods margin settlements</td><td><span class="tag plan">MVP</span></td></tr>
+<tr><td>Sediment routing</td><td>Delta, erg bypass, or bury-and-seal over carbon strata</td><td>Turbidity, starved lake</td><td><span class="tag plan">MVP</span></td></tr>
+<tr><td>Magma steering</td><td>Pre-empts eruptions as sills; builds barriers</td><td>Any intrusion cooks sediment and releases CO₂</td><td><span class="tag plan">later</span></td></tr>
+<tr><td>Hydrology</td><td>Buffers swings and creates refugia</td><td>Overfill leads to anoxia</td><td><span class="tag plan">later</span></td></tr>
+<tr><td>Weathering boost</td><td>Long-term CO₂ sink</td><td>Needs fresh exposed basalt</td><td><span class="tag plan">later</span></td></tr>
+<tr><td>Astro-climate sync</td><td>Times actions to orbital windows</td><td>The clock doesn't wait</td><td><span class="tag plan">later</span></td></tr></table>
+<p>How to read the table: each row is a real geologic force you wield, and the cost column is why you can't just max everything. Fault slip deepens the lake but shakes the ground and floods the people on the margin. Sediment routing can bury carbon-rich strata under a protective cap (your best defense against thermogenic CO₂) but the same sediment starves and muddies the lake. Magma steering pre-empts eruptions by locking magma in sills underground — except intrusions cook whatever sediment they sit in. Hydrology buffers the lake against swings but an overfilled lake stratifies and goes anoxic. Weathering is the long game: fresh exposed basalt slowly draws CO₂ back out of the air, which means the game rewards letting <i>some</i> eruption happen on your own terms. Astro-climate sync is simply timing — the orbital clock is deterministic, so reading it is a skill.</p>
+<h3>The lake state machine <span class="tag plan">plan</span></h3>
+<p>The lake has five states: deep stratified, fluctuating, playa, erg and lava-flooded. None of them is purely good. The sweet spot is a managed oscillation inside the tolerance bands of the taxa you're protecting.</p>
+<p>The states are the real Hartford lake's life stages, read straight off the rock. <b>Deep stratified</b> is a perennial, layered lake — fish paradise and the best fossil preservation, but the deep water can go anoxic and kill the fishery wholesale. <b>Fluctuating</b> is the healthy middle: mixed water, moderate productivity, and the state where narrow-tolerance specialists start dropping out. <b>Playa</b> is a shallow saline pan — only halophiles and algal mats persist, and a desiccation clock runs. <b>Erg</b> is a sand sea: the lake is gone, aquatic life is near zero, and the sediment budget starves. <b>Lava-flooded</b> is the one-time catastrophe — a Talcott-style flow entering the lake — after which weathered basalt slowly pays back as fertility. In the sim, depth thresholds (70/40/15) decide the state each cycle, so the whole machine is driven by one number you influence through the fault.</p>
+<h3>Ecosystem &amp; connectivity <span class="tag plan">plan</span></h3>
+<p>The ecosystem has six taxa: rift-lake fish, temnospondyls, crurotarsans, early dinosaurs, ferns and conifers. Each one has tolerance bands and a recovery speed. Footwall and hanging-wall margins form a corridor graph. Lava flows and highstands cut corridors, and gene flow bleeds out slowly instead of collapsing at once.</p>
+<p>What that means in play: every taxon has a depth window it can live in (fish need deep water; temnospondyl amphibians tolerate the playa; conifers hate volcanic winter more than drought) and a recovery rate — ferns bounce back fastest, crurotarsans slowest. The two lake margins are connected by corridors along the fault scarp, and a severed corridor doesn't kill anything immediately; it applies a slow gene-flow bleed, so fragmentation reads as a smothering rather than a beheading. The historical irony is baked in: crurotarsans (crocodile-line archosaurs) ruled the Late Triassic and mostly died at its end, while the marginal, opportunistic early dinosaurs inherited the Jurassic. Keeping the "losers" alive is the hard mode.</p>
+<h3>An expanded bestiary <span class="tag prop">proposal</span></h3>
+<p>To make the paradise feel crowded, the roster grows from 6 taxa to 12. Each taxon is one row in the data table and is drawn by the same parameterized <code>drawTaxon</code>. Brief 3 priced each taxon at roughly 3–4 KB, so six more is about 18–24 KB. That pushes the top of the estimate past 250 KB, so <b>the roster splits by edition</b>: tier 1 ships in the Lite edition (single file, under 250 KB). The full 12-taxon paradise lives in the uncapped Full edition, and tier 2 joins Lite only if Slice 2 measures headroom.</p>
+<table><tr><th>Taxon</th><th>Real basis (Newark Supergroup / Late Triassic)</th><th>Niche &amp; tolerance</th><th>Tier</th></tr>
+<tr><td>Semionotid species flock</td><td><i>Semionotus</i> radiations, lake-endemic</td><td>Speciates in deep isolated lakes; the paradise meter</td><td>1 (replaces generic fish)</td></tr>
+<tr><td>Coelacanths &amp; palaeoniscoids</td><td><i>Diplurus</i>, <i>Redfieldius</i></td><td>Deep-water predators; first hit by anoxia</td><td>2</td></tr>
+<tr><td>Temnospondyls</td><td>Metoposaurids</td><td>Playa-tolerant; dry-phase insurance</td><td>1</td></tr>
+<tr><td>Phytosaurs &amp; crurotarsans</td><td><i>Rutiodon</i>-type, rauisuchians</td><td>Large-range lake-margin rulers; the historical losers</td><td>1</td></tr>
+<tr><td>Early dinosaurs</td><td>Grallator trackmakers</td><td>Disturbance opportunists</td><td>1</td></tr>
+<tr><td>Gliding reptiles</td><td><i>Icarosaurus</i> (New Jersey)</td><td>Need continuous canopy; signal forest health</td><td>2</td></tr>
+<tr><td>Tanystropheids &amp; drepanosaurs</td><td><i>Tanytrachelos</i>, Newark lake beds</td><td>Shoreline oddities; strictly endemic</td><td>2</td></tr>
+<tr><td>Early mammaliaforms</td><td>Tritylodont and morganucodont-grade</td><td>Tiny, nocturnal, resilient; the long bet</td><td>2</td></tr>
+<tr><td>Insects</td><td>Rich Newark lake-bed insect faunas</td><td>The food web base; crash under winters</td><td>2</td></tr>
+<tr><td>Ferns</td><td>Fern-spike recoverers</td><td>First back after every winter</td><td>1</td></tr>
+<tr><td>Conifers &amp; cycad-like plants</td><td><i>Brachyphyllum</i>, <i>Otozamites</i></td><td>Slow carbon infrastructure</td><td>1</td></tr>
+<tr><td>Horsetail &amp; swamp margins</td><td><i>Equisetites</i></td><td>Shoreline stabilizers; feed herbivores</td><td>2</td></tr></table>
+<p class="dim">The real-basis column comes from general knowledge of the Newark Supergroup and has not been checked against sources yet. Before any of it is treated as canon, it needs the same source check that Grotto's section 06 got.</p>
+<h3>Endemism &amp; speciation <span class="tag prop">proposal</span></h3>
+<p>Every basin keeps an endemism count. Stable deep phases spawn daughter species from the semionotid flock, shown as small colour variants on the same fish silhouette (no new art). Endemics score double on the ledger, but they exist in only one basin. That makes the paradise both the high score and the biggest liability.</p>
+<p>The real-world basis is one of the best stories in the fossil record: the <i>Semionotus</i> fishes of the Newark rift lakes radiated into lake-specific species flocks, each basin holding its own set — the same pattern as cichlids in today's East African rift lakes, 200 million years later. The mechanic turns that into a wager: isolation is the factory that makes endemics, and endemics are worth double — but a single basin's catastrophe can erase a species that exists nowhere else. Connected lakes are safer and duller; isolated lakes are where the score lives.</p>
+<h3>The second stake: margin settlements <span class="tag plan">required</span> <span class="tag prop">shape proposed</span></h3>
+<p>The design locks in a second stake so the fault dial carries a real cost. This page proposes making it the <b>Shoreline Folk</b>: small fictional communities of fern-gatherers and fishers who live on the lake margin. They are not historical (people didn't exist yet). They're a tonal device, like the planet's dreamers. High slip drowns their terraces. Low slip dries their fisheries. They never fight you. They just move, and their move routes become visible footpaths that are also wildlife corridors. <i>Alternative:</i> make the stake the Steward's own <b>Cairns</b>, monitoring stations whose loss blinds your forecast.</p>
+<h3>Four extinction gauges <span class="tag plan">plan</span></h3>
+<p>The four gauges are CO₂ greenhouse, SO₂ winters, mercury fallout and habitat fragmentation. They're drawn as instruments, not health bars. <span class="tag prop">proposal</span> Each gauge has a physical home in the scene: CO₂ as a haze tint on the sky band, SO₂ as a pale veil, mercury as a dark sheen on the lake film, fragmentation as visibly broken corridor lines.</p>
+<p>These are the four kill mechanisms of the real end-Triassic extinction, each with a proxy in the rock: CO₂ doubled to tripled per eruptive phase (heat stress and acidification), sulfate aerosol winters from ash layers (cold kills flora faster than heat does), mercury spikes at the extinction horizon (bioaccumulation up the food web), and the rifting itself physically carving habitats apart. Drawing them as instruments rather than red bars is deliberate — a gauge tells you a physical quantity is rising; a health bar tells you a number is running out.</p>
+</section>
+
+<section id="fronts">
+<h2>The three fronts.</h2>
+<div class="cards">
+<div class="card"><span class="tag plan">MVP</span><h3>A · Hartford</h3><p>This is the home basin and the first slice. The lake breathes with precession, the border fault sits on the right, and the strata pile up as your score.</p><p>The Hartford Basin (Connecticut/Massachusetts) is a half-graben: the crust tips toward one master fault on its eastern side, and that fault is your master lever. More slip deepens the lake and opens habitat; less slip lets it shallow toward playa and erg. The real basin's rocks — the Van Houten lake cycles, the Westfield Bed, the Talcott/Holyoke/Hampden basalt flows — are the entire playbook for this front, which is why it's the MVP: one basin contains the whole game.</p></div>
+<div class="card"><span class="tag stretch">stretch</span><h3>B · Atlas</h3><p>You can't stop the eruption here, only stage it. Route magma into evaporites (winters), carbonates (greenhouse), deep sills (slow) or basement (clean, but expensive). Split a pulse into sub-pulses, or hold reserve for the Recurrent basalts, which act as the final boss.</p><p>Morocco holds the thickest lava piles of the entire Central Atlantic Magmatic Province, fed by the Foum Zguid dike and sills that were emplaced ~100 kyr before the first flows. That lead time is the game's strategic window. The science says CAMP erupted in at least three pulses over ~700 kyr, the first divisible into 3–4 sub-pulses — and smaller doses are survivable, which is exactly what the staging mechanic lets you buy. The "fuel" you steer magma into matters: evaporites release sulfur (volcanic winter), carbonates release CO₂ (greenhouse), deep sills leak slowly, and barren basement is clean but costs the most to reach.</p></div>
+<div class="card"><span class="tag stretch">stretch</span><h3>C · UK seams</h3><p>The quiet front, drawn as a fault-network map. Tap sutures to bleed strain off the other fronts. Valves stop absorbing when you neglect them, so your attention is the resource. The codex says plainly that Skye's lavas come 60 Myr later.</p><p>At 201.6 Ma the UK is a patchwork of ancient continents stitched along the closed Iapetus Suture, with long-lived weaknesses like the Great Glen Fault as ready-made strain absorbers. The gameplay is deliberately unglamorous: distribute the global strain budget onto old faults so the other two fronts don't have to take it. Push a structure past its threshold and you get basin inversion or a shallow-sea tsunami; neglect the front and the valves quietly stop working. It's the game's thesis that the boring seams matter most — and its honesty note: the famous Hebridean lavas belong to the Palaeogene, 60 million years later.</p></div>
+</div>
+</section>
+
+<section id="features">
+<h2>Proposed features.</h2>
+<p>These are new ideas, sorted by how cheaply they fit the 250 KB single-file budget.</p>
+<div class="cards">
+<div class="card"><span class="tag prop">proposal · cheap</span><h3>Core sample replay</h3><p>At any time, drill the basin. A vertical core slides out and shows every turn you played as a band, which you can click to replay deterministically from that point. It reuses the headless sim and seeded RNG.</p><p>The trick is that the sim is already deterministic and headless — the same seed always produces the same world — so "replay" costs almost nothing: re-run the sim from the chosen cycle and watch. Geologically it's also honest; a real core <i>is</i> the game's history, read top to bottom.</p></div>
+<div class="card"><span class="tag prop">proposal · cheap</span><h3>Orbital tide chart</h3><p>A strip above the section plots precession and eccentricity forecasts for the next 8 turns. Forecasts are exact, which follows from the Into-the-Breach principle: the uncertainty is in the biosphere, not the clock.</p></div>
+<div class="card"><span class="tag prop">proposal · cheap</span><h3>Ghost of history</h3><p>A faint dashed overlay shows what the real Hartford lake did at each turn. It tells you whether you're beating the record without any UI chrome.</p><p>Because the real basin's cyclostratigraphy is published, the historical lake depth per cycle is knowable — this overlay just draws it beside yours. It makes the "historical extinction is par" pillar visible: you can literally see the turns where you did better than Earth did.</p></div>
+<div class="card"><span class="tag prop">proposal · cheap</span><h3>Fern spike moment</h3><p>After every volcanic winter, ferns flood back across the cross-section in a short scripted bloom. It's the game's one guaranteed act of grace.</p><p>This is real palynology: after the end-Triassic ash layers, fern spores dominate the pollen record before anything else recovers — the "fern spike." Making it the game's scripted grace note means every winter, no matter how badly you played into it, ends with something green coming back.</p></div>
+<div class="card"><span class="tag prop">proposal · cheap</span><h3>The species tree</h3><p>A small branching diagram grows beside the ledger whenever a flock splits. When an extinction hits, branches end in a short horizontal bar, so you can see what the paradise was and what it lost.</p></div>
+<div class="card"><span class="tag prop">proposal · cheap</span><h3>Abundance as density</h3><p>No population numbers. A thriving lake <i>looks</i> crowded: shoals, canopy, tracks on the mudflat. Decline reads as space opening up.</p><p>The rule is "never show a number the world can show instead." Populations become visible crowding — fish shoals thicken, canopy fills, mudflat tracks multiply — so decline is felt as emptiness spreading before it's ever measured. It keeps the cross-section the single source of truth.</p></div>
+<div class="card"><span class="tag prop">proposal · medium</span><h3>Dike chess</h3><p>In slow time, the dike tip advances one cell per beat through a strata grid, and you can see its next three moves. You place one seal, one sill-diversion or one fault-jog per beat. It's a deterministic puzzle inside the strategy game.</p></div>
+<div class="card"><span class="tag prop">proposal · medium</span><h3>Bury-and-seal paint</h3><p>Drag a delta fan across organic-rich shale to “paint” a sediment cap. Thickness shows as hatch density, and a thin cap leaks when the sill arrives.</p></div>
+<div class="card"><span class="tag prop">proposal · medium</span><h3>Taxon field notes</h3><p>Hover a taxon and you get a sketchbook card with its tolerance bands drawn as a shaded window on the lake-depth axis, and its current state as a dot.</p></div>
+<div class="card"><span class="tag prop">proposal · medium</span><h3>Seiche &amp; quake readout</h3><p>Fault slips draw a seismograph scribble along the bottom edge. A big scribble means the Shoreline Folk move.</p></div>
+<div class="card"><span class="tag stretch">stretch</span><h3>Daily seed</h3><p>One shared seed per day with a ledger comparison: “You kept 4 taxa. The median steward kept 3.” It's static, with no backend, so it's local-only unless shared by URL hash.</p></div>
+<div class="card"><span class="tag stretch">stretch</span><h3>Stress-budget triptych</h3><p>Three cross-sections side by side (Hartford, Atlas, UK), all fed by one strain meter. Neglected panels slowly desaturate.</p></div>
+<div class="card"><span class="tag stretch">stretch</span><h3>Crurotarsan mode</h3><p>Hard mode: keep the historical losers alive. It needs near-perfect corridor management.</p><p>Crurotarsans — the crocodile-line archosaurs that dominated the Late Triassic — were the extinction's real victims, while the marginal early dinosaurs walked into the Jurassic. Keeping them alive means holding large, contiguous, connected habitat through every winter and flow, which is the game's hardest ask.</p></div>
+<div class="card"><span class="tag stretch">stretch</span><h3>Sandbox: “What if the suture held?”</h3><p>Free levers and no extinction clock, so the stratigraphic engine works as a geology toy.</p></div>
+</div>
+</section>
+
+<section id="campaign">
+<h2>Four acts, one ending you write.</h2>
+<p>The acts follow the real timeline of the Central Atlantic Magmatic Province and the end-Triassic extinction, from the quiet intrusive phase through the first flows to the opening of the Atlantic. The dates aren't decoration — they're the pacing of the actual catastrophe, compressed into a campaign.</p>
+<table><tr><th>Act</th><th>Era</th><th>What happens</th></tr>
+<tr><td>0 · The Long Paradise <span class="tag prop">proposal</span></td><td>~205–201.7 Ma</td><td>No magma and no clock pressure. Shape lake cycles, isolate basins and watch species flocks radiate. It's the tutorial and the love letter: the ledger fills with endemics that later acts will put at risk.</td></tr>
+<tr><td>I · The Intrusive Dawn</td><td>~201.7–201.6 Ma</td><td>Sills inflate silently. You learn the lake and the fault. The dread comes from the instruments.</td></tr>
+<tr><td>II · The First Pulse</td><td>ETE horizon</td><td>The Talcott basalt floods the lake. Winters alternate with greenhouse spikes. Your Act I strata decide how bad it gets.</td></tr>
+<tr><td>III · The Long Eruption</td><td>~600 kyr</td><td>Holyoke and Hampden. The weathering infrastructure you allowed earlier finally pays off.</td></tr>
+<tr><td>IV · The Opening Ocean</td><td>~199 Ma</td><td>The dike swarms meet and seafloor forms. Pangea can't be held, and the epilogue reads like a museum plaque.</td></tr></table>
+<p>Reading the acts against the science: Act I is the documented ~100-kyr gap when sills like Kakoulima inflated underground before any dated surface flow — the player's window to prepare. Act II is the extinction horizon itself, where the first Moroccan flows and the Hartford's Talcott basalt land within the same geologic instant. Act III is the long tail of flows (Holyoke, Hampden, and Morocco's Intermediate/Upper/Recurrent units) over ~600 kyr, where fresh basalt left exposed on purpose becomes a CO₂-drawdown machine. Act IV is the inevitable endgame: the dikes link up, seafloor starts forming, and no amount of stewardship holds a supercontinent together. The only question the last act answers is what biosphere you hand through to the Jurassic.</p>
+<p><span class="tag prop">proposal</span> <b>Epilogue as an exhibit:</b> the final screen is a museum vitrine. Every taxon you saved is a specimen with a typed label. Every taxon you lost is an empty plinth with a cast of its footprint.</p>
+</section>
+
+<section id="art">
+<h2>Concept art directions.</h2>
+<p>New direction <b>H · The long paradise</b> (below) carries the cradle theme. It's the image the game should open on.</p>
+<p>Six structurally different directions, all original and drawn as inline SVG for this page. They are proposals, not final art. Ranked by fit to the brief (“painterly paleo-illustration over a live cross-section, sublime and elegiac”), <b>A</b> and <b>B</b> lead. <b>A</b> is the gameplay surface and <b>B</b> is the mood. Most likely the final game uses A in play and B for the act cards.</p>
+<div class="art">
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Lush rift lake in its paradise phase, teeming with fish, gliders and forest">
+<defs><linearGradient id="psky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd2d8"/><stop offset="1" stop-color="#f2e2b0"/></linearGradient>
+<linearGradient id="plk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f9aa8"/><stop offset="1" stop-color="#0f3a48"/></linearGradient></defs>
+<rect width="640" height="360" fill="url(#psky)"/>
+<path d="M0 110 L120 70 L200 100 L0 140Z" fill="#7a9a7a"/><path d="M440 100 L560 50 L640 80 L640 130 L440 130Z" fill="#6a8a6e"/>
+<path d="M0 140 Q320 120 640 130 L640 175 L0 175Z" fill="#4f7a45"/>
+<g fill="#2f5a33"><path d="M30 150 l10 -60 l10 60z"/><path d="M60 148 l8 -46 l8 46z"/><path d="M560 140 l11 -64 l11 64z"/><path d="M596 142 l8 -48 l8 48z"/><path d="M500 146 l7 -40 l7 40z"/></g>
+<g stroke="#5f9a4a" stroke-width="2.5" fill="none"><path d="M110 172 q-14 -20 -26 -24"/><path d="M110 172 q2 -22 10 -30"/><path d="M110 172 q14 -18 28 -20"/><path d="M450 172 q-12 -18 -24 -22"/><path d="M450 172 q14 -18 26 -18"/></g>
+<rect y="172" width="640" height="188" fill="url(#plk)"/>
+<path d="M0 172 Q160 168 320 172 T640 172" stroke="#e6fbff" stroke-width="1.5" fill="none" opacity=".8"/>
+<g fill="#f3c56a" opacity=".9"><path d="M80 220 l14 -5 l0 10z m-8 -5 a10 5 0 1 0 0.1 0z"/></g>
+<g id="f"><ellipse cx="0" cy="0" rx="9" ry="3.6"/><path d="M8 0 l6 -4 v8z"/></g>
+<g fill="#f3c56a"><use href="#f" x="90" y="215"/><use href="#f" x="112" y="222"/><use href="#f" x="104" y="232"/><use href="#f" x="130" y="214"/><use href="#f" x="124" y="240"/></g>
+<g fill="#ef8a5a"><use href="#f" x="300" y="250"/><use href="#f" x="320" y="258"/><use href="#f" x="316" y="242"/><use href="#f" x="338" y="252"/></g>
+<g fill="#b9e07a"><use href="#f" x="470" y="300"/><use href="#f" x="492" y="292"/><use href="#f" x="488" y="310"/><use href="#f" x="510" y="302"/></g>
+<path d="M200 320 q40 -16 80 -6 l14 -8 v18 l-14 -6 q-40 12 -80 2z" fill="#0b2630"/>
+<g fill="#4a3a2a"><path d="M240 90 l-18 -6 l18 3 l18 -3z"/><path d="M380 70 l-14 -5 l14 2 l14 -2z"/></g>
+<g fill="#ffffff" opacity=".5"><circle cx="160" cy="200" r="1.5"/><circle cx="420" cy="230" r="1.5"/><circle cx="260" cy="280" r="1.5"/></g>
+<text x="16" y="24" font-family="Georgia" font-size="14" fill="#1d3a33">ACT 0 · THE LONG PARADISE · 3 SPECIES FLOCKS · 41 ENDEMICS</text>
+<text x="16" y="348" font-family="Georgia" font-style="italic" font-size="13" fill="#d8f2f4">Life Pangea had not seen in a hundred million years.</text>
+</svg><figcaption><b>H · The long paradise (the opening image).</b> A sunlit rift lake in its prime. Three colour-variant fish flocks show speciation at a glance, with a coelacanth below, gliders over the canopy, and fern and conifer margins. It's bright and green, the deliberate opposite of the ash and fire to come. Every later direction should be read as this image being lost.</figcaption></figure>
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Live cross-section of the Hartford half-graben">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a3c"/><stop offset="1" stop-color="#c97a4c"/></linearGradient>
+<linearGradient id="lk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f9fb2"/><stop offset="1" stop-color="#13303c"/></linearGradient>
+<filter id="gl"><feGaussianBlur stdDeviation="3"/></filter></defs>
+<rect width="640" height="360" fill="url(#sky)"/>
+<path d="M0 120 L640 70 L640 360 L0 360Z" fill="#5b3d2c"/>
+<g opacity=".95"><path d="M0 150 L470 112 L470 140 L0 182Z" fill="#8b5a3a"/><path d="M0 182 L470 140 L470 170 L0 214Z" fill="#6e4a35"/><path d="M0 214 L470 170 L470 205 L0 250Z" fill="#a0673f"/><path d="M0 250 L470 205 L470 236 L0 284Z" fill="#3b2a24"/><path d="M0 284 L470 236 L470 270 L0 318Z" fill="#7d5236"/><path d="M0 318 L470 270 L470 360 L0 360Z" fill="#4d3529"/></g>
+<path d="M140 126 Q300 100 465 110 L465 124 Q300 132 140 136Z" fill="url(#lk)"/>
+<path d="M140 126 Q220 120 300 116 T465 110" stroke="#cdeef2" stroke-width="1.5" fill="none" opacity=".7"/>
+<path d="M470 360 L470 60 L640 60 L640 360Z" fill="#6a4a3a"/><path d="M470 60 L640 52 L640 70 L470 80Z" fill="#8a6a50"/>
+<line x1="470" y1="60" x2="470" y2="360" stroke="#ffcf6b" stroke-width="3"/><circle cx="470" cy="90" r="9" fill="none" stroke="#ffcf6b" stroke-width="2.5"/>
+<path d="M300 360 L310 300 L322 260 L330 228" stroke="#ff7a2a" stroke-width="10" filter="url(#gl)" fill="none"/><path d="M300 360 L310 300 L322 260 L330 228" stroke="#ffe08a" stroke-width="3" fill="none"/>
+<ellipse cx="200" cy="300" rx="70" ry="8" fill="#ff7a2a" opacity=".55" filter="url(#gl)"/>
+<g fill="#8fbf6a"><path d="M100 128 l6 -18 l6 18z"/><path d="M118 126 l5 -14 l5 14z"/><path d="M520 58 l7 -22 l7 22z"/><path d="M548 56 l6 -18 l6 18z"/></g>
+<g font-family="Georgia" font-size="12" fill="#f6e7cf"><text x="12" y="20">HARTFORD · CYCLE 14 · DEEP STRATIFIED</text><text x="480" y="345">border fault</text><text x="340" y="232">dike tip</text></g>
+<g fill="#ffcf6b" font-family="system-ui" font-size="10"><rect x="12" y="30" width="150" height="5" fill="#00000055"/><rect x="12" y="30" width="96" height="5"/><text x="168" y="36">TAP</text></g>
+</svg><figcaption><b>A · Live cross-section (the play surface).</b> A procedural strata band diagram with a glowing dike, a breathing lake and a grab handle on the border fault. It fits the budget brief exactly: polygons, path batching and no bitmaps.</figcaption></figure>
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Painterly lakeshore at dusk with ferns, conifers and a distant eruption">
+<defs><linearGradient id="dsk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1f33"/><stop offset=".55" stop-color="#b4533a"/><stop offset="1" stop-color="#f2b46a"/></linearGradient>
+<radialGradient id="vg" cx=".78" cy=".42" r=".3"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>
+<rect width="640" height="360" fill="url(#dsk)"/><rect width="640" height="360" fill="url(#vg)"/>
+<path d="M430 200 L500 120 L520 128 L590 200Z" fill="#3a2630"/><path d="M500 120 Q505 70 480 30 Q520 60 515 125Z" fill="#6b4a4a" opacity=".7"/>
+<path d="M505 125 Q520 160 540 200" stroke="#ff8a3a" stroke-width="4" fill="none"/>
+<path d="M0 200 Q160 185 320 195 T640 200 L640 260 L0 260Z" fill="#7aa2a8" opacity=".85"/>
+<path d="M0 230 Q300 222 640 236" stroke="#f6d7a8" stroke-width="1.2" fill="none" opacity=".6"/>
+<path d="M0 250 Q200 240 360 262 T640 255 L640 360 L0 360Z" fill="#2c2220"/>
+<g fill="#1b1716"><path d="M60 250 l14 -110 l14 110z"/><path d="M40 252 l10 -70 l10 70z"/><path d="M100 254 l9 -80 l9 80z"/></g>
+<g stroke="#3e5a33" stroke-width="3" fill="none"><path d="M200 330 q-20 -40 -40 -50"/><path d="M200 330 q0 -45 10 -60"/><path d="M200 330 q25 -35 45 -42"/><path d="M420 340 q-15 -30 -35 -38"/><path d="M420 340 q20 -30 40 -34"/></g>
+<path d="M300 275 q8 -14 22 -12 l18 -10 q6 -2 6 4 l-14 10 q4 10 -4 16 l4 14 h-5 l-4 -12 h-12 l-3 12 h-5 l2 -14 q-12 -2 -15 -8z" fill="#141110"/>
+<text x="18" y="340" font-family="Georgia" font-style="italic" font-size="14" fill="#f2dcc0">“The lake remembers what the fire forgets.”</text>
+</svg><figcaption><b>B · Painterly paleo diorama (the mood).</b> A dusk lakeshore with conifer silhouettes, a small theropod and a distant eruption. Use it for act title cards, the codex header and the epilogue. It sets the elegiac tone without spending gameplay budget.</figcaption></figure>
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Pangea map with three rift fronts linked by a strain line">
+<rect width="640" height="360" fill="#0f1a22"/>
+<g stroke="#1e3140" stroke-width="1">
+<path d="M0 60 H640 M0 120 H640 M0 180 H640 M0 240 H640 M0 300 H640"/><path d="M80 0 V360 M160 0 V360 M240 0 V360 M320 0 V360 M400 0 V360 M480 0 V360 M560 0 V360"/></g>
+<path d="M120 40 Q240 20 330 60 Q420 40 520 80 Q560 160 500 240 Q430 320 330 300 Q240 330 170 280 Q90 220 100 140Z" fill="#c9a77a"/>
+<path d="M300 70 Q310 140 300 200 Q296 250 320 300" stroke="#e2552a" stroke-width="4" fill="none" stroke-dasharray="10 6"/>
+<g font-family="Georgia" font-size="13" fill="#1c1410">
+<circle cx="285" cy="130" r="9" fill="#6fb3c2" stroke="#1c1410"/><text x="190" y="128">A · Hartford</text>
+<circle cx="325" cy="215" r="9" fill="#f08a3c" stroke="#1c1410"/><text x="340" y="220">B · Atlas</text>
+<circle cx="350" cy="78" r="9" fill="#a6a1d6" stroke="#1c1410"/><text x="364" y="82">C · UK seams (British Isles)</text></g>
+<g fill="#e8d3ad" fill-opacity=".35" stroke="#5a4630" stroke-width="1.2" stroke-dasharray="2 3">
+<path d="M334 196 Q385 186 440 200 Q472 232 452 270 Q424 300 382 304 Q348 288 338 252 Q328 222 334 196Z"/></g>
+<g font-family="Georgia" font-style="italic" font-size="11" fill="#5a4630"><text x="392" y="262">future Africa</text></g>
+<path d="M285 130 L350 78 L325 215 Z" fill="none" stroke="#ffcf6b" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="20" y="30" font-family="Georgia" font-size="16" fill="#ecdcc0">PANGEA · 201.6 Ma · GLOBAL STRAIN 62%</text>
+<rect x="20" y="320" width="200" height="10" fill="#22313b"/><rect x="20" y="320" width="124" height="10" fill="#e2552a"/>
+</svg><figcaption><b>C · Strategic atlas (the stress budget).</b> A survey-chart Pangea with the three fronts tied by a strain triangle. Dashed ghost outlines mark roughly where the crust that becomes Africa sits inside Pangea at 201.6 Ma. It serves as the campaign map for the stretch three-front build.</figcaption></figure>
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Stratigraphic column used as the score ledger">
+<rect width="640" height="360" fill="#efe4cf"/>
+<g font-family="Georgia" font-size="12" fill="#2a1f18"><text x="30" y="30" font-size="16">FOSSIL LEDGER · HARTFORD · RUN 7</text></g>
+<g stroke="#2a1f18" stroke-width="1">
+<rect x="60" y="50" width="90" height="34" fill="#b9d4cf"/><rect x="60" y="84" width="70" height="26" fill="#d9b48a"/><rect x="60" y="110" width="110" height="22" fill="#2a2a2a"/><rect x="60" y="132" width="90" height="40" fill="#b9d4cf"/><rect x="60" y="172" width="55" height="30" fill="#e8d38a"/><rect x="60" y="202" width="120" height="24" fill="#7a4a3a"/><rect x="60" y="226" width="90" height="44" fill="#b9d4cf"/><rect x="60" y="270" width="70" height="30" fill="#d9b48a"/><rect x="60" y="300" width="80" height="34" fill="#c9c0b0"/></g>
+<g stroke="#2a1f18" stroke-width=".6"><path d="M60 62 H150 M60 70 H150 M60 140 H150 M60 150 H150 M60 160 H150 M60 236 H150 M60 248 H150 M60 258 H150"/></g>
+<g font-family="system-ui" font-size="11" fill="#2a1f18">
+<text x="200" y="70">● fish  ● ferns  ● temnospondyls — deep lake, superb preservation</text>
+<text x="200" y="124" fill="#7a2a1a">▲ anoxic event — fish −60%</text>
+<text x="200" y="192">● temnospondyls hold the playa</text>
+<text x="200" y="218" fill="#a3381a">■ TALCOTT BASALT — lava enters the lake</text>
+<text x="200" y="250">● fern spike · conifers slow return</text>
+<text x="200" y="320" fill="#555">░ barren interval (carried forward)</text></g>
+<text x="30" y="345" font-family="Georgia" font-style="italic" font-size="13" fill="#5a4636">The score is written in the rock.</text>
+</svg><figcaption><b>D · Field-notebook ledger (the score).</b> A hand-logged stratigraphic column on paper stock. Each band is a turn. Thickness is preservation, the dots are surviving taxa, and the black band is the eruption. It doubles as the core-sample replay UI.</figcaption></figure>
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Volcanic winter slow-time scene in cold grey tones">
+<rect width="640" height="360" fill="#8d97a0"/>
+<rect width="640" height="360" fill="#d8dde0" opacity=".35"/>
+<circle cx="500" cy="80" r="34" fill="#f3efe0" opacity=".35"/>
+<path d="M0 230 Q200 214 400 226 T640 222 L640 360 L0 360Z" fill="#4a5258"/>
+<path d="M0 250 Q320 238 640 252 L640 270 L0 272Z" fill="#a9c2c9"/>
+<g fill="#2f3539"><path d="M70 232 l12 -80 l12 80z"/><path d="M110 232 l8 -50 l8 50z"/><path d="M540 226 l10 -64 l10 64z"/></g>
+<g fill="#ffffff" opacity=".8"><circle cx="40" cy="60" r="2"/><circle cx="130" cy="110" r="1.6"/><circle cx="220" cy="40" r="2"/><circle cx="300" cy="140" r="1.4"/><circle cx="380" cy="70" r="2"/><circle cx="460" cy="160" r="1.6"/><circle cx="600" cy="110" r="2"/><circle cx="260" cy="190" r="1.4"/><circle cx="170" cy="170" r="2"/></g>
+<g font-family="ui-monospace,monospace" font-size="13" fill="#1e2428"><text x="20" y="30">SLOW TIME · YEAR 3 OF WINTER</text><text x="20" y="48">SO₂ ▓▓▓▓▓▓░░  conifers at risk</text></g>
+<rect x="20" y="300" width="600" height="40" fill="#1e2428" opacity=".8"/><text x="36" y="325" font-family="ui-monospace,monospace" font-size="13" fill="#e6e9ea">[ SHELTER REFUGIA ]   [ DEEPEN LAKE ]   [ WAIT IT OUT ]   3 TAP</text>
+</svg><figcaption><b>E · Volcanic winter, slow time (the crisis).</b> The palette drops to ash grey, and only the orange of an eruption could break it. A terse instrument HUD offers three choices. The colour shift alone tells you the clock changed.</figcaption></figure>
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Blueprint-style UK fault network map with strain gauges">
+<rect width="640" height="360" fill="#14243a"/>
+<g stroke="#2c4566"><path d="M0 40 H640 M0 80 H640 M0 120 H640 M0 160 H640 M0 200 H640 M0 240 H640 M0 280 H640 M0 320 H640"/></g>
+<path d="M260 30 Q300 60 290 110 Q330 150 310 200 Q350 250 320 320" fill="none" stroke="#7fa6d6" stroke-width="2"/>
+<g stroke="#d6e4f5" stroke-width="2.5" fill="none"><path d="M220 70 L380 150"/><path d="M180 150 L420 120"/><path d="M200 230 L430 260"/></g>
+<g font-family="ui-monospace,monospace" font-size="11" fill="#d6e4f5">
+<text x="384" y="152">GREAT GLEN</text><text x="424" y="118">HIGHLAND BDY</text><text x="434" y="264">IAPETUS SUTURE</text><text x="150" y="70">MINCH</text></g>
+<g><rect x="370" y="160" width="50" height="6" fill="#2c4566"/><rect x="370" y="160" width="40" height="6" fill="#ffcf6b"/><rect x="430" y="128" width="50" height="6" fill="#2c4566"/><rect x="430" y="128" width="16" height="6" fill="#7fe0a0"/><rect x="440" y="272" width="50" height="6" fill="#2c4566"/><rect x="440" y="272" width="48" height="6" fill="#ff6a4a"/></g>
+<text x="20" y="28" font-family="ui-monospace,monospace" font-size="13" fill="#d6e4f5">FRONT C · STRAIN VALVES · 2 TURNS UNATTENDED</text>
+<text x="20" y="345" font-family="ui-monospace,monospace" font-size="11" fill="#7fa6d6">codex: Skye/Mull lavas are Palaeogene (~60 Myr later)</text>
+</svg><figcaption><b>F · Survey blueprint (the quiet front).</b> A cool engineering-drawing register for the UK seams: fault lines with valve gauges and an attention timer. It deliberately contrasts with the warm Hartford and Atlas palettes, so you can tell at a glance which front you're on.</figcaption></figure>
+
+<figure><svg viewBox="0 0 640 360" role="img" aria-label="Museum vitrine epilogue with specimens and empty plinths">
+<rect width="640" height="360" fill="#1a1512"/>
+<rect x="40" y="60" width="560" height="220" fill="#2a2420" stroke="#6a5a48"/>
+<rect x="40" y="60" width="560" height="220" fill="#ffffff" opacity=".04"/>
+<g fill="#b89a6a"><rect x="80" y="230" width="90" height="50"/><rect x="200" y="230" width="90" height="50"/><rect x="320" y="230" width="90" height="50"/><rect x="440" y="230" width="90" height="50"/></g>
+<path d="M95 225 q20 -50 60 -20 q-10 10 -30 12 q-10 0 -30 8z" fill="#d8c9a8"/>
+<g stroke="#d8c9a8" stroke-width="3" fill="none"><path d="M245 228 q-20 -40 -30 -60"/><path d="M245 228 q5 -45 15 -60"/><path d="M245 228 q20 -30 35 -40"/></g>
+<path d="M340 226 q20 -30 50 -14 l-10 14z" fill="#d8c9a8"/>
+<g fill="#6a5a48"><path d="M470 214 l6 -10 l6 10 l-2 8 h-8z"/></g>
+<g font-family="Georgia" font-size="11" fill="#1a1512"><text x="88" y="258">FISH · kept</text><text x="208" y="258">FERNS · kept</text><text x="322" y="258">TEMNO · kept</text><text x="442" y="258">CRURO · lost</text></g>
+<text x="40" y="40" font-family="Georgia" font-size="18" fill="#ecdcc0">In your timeline, the Jurassic dawn belongs to the fishes and the ferns.</text>
+<text x="40" y="320" font-family="Georgia" font-style="italic" font-size="13" fill="#a89478">Empty plinths hold a cast of the last known footprint.</text>
+</svg><figcaption><b>G · Museum vitrine (the epilogue).</b> A gallery case of saved specimens beside empty plinths that hold casts of the lost. It delivers the “losing is canonical” pillar as a quiet closing image.</figcaption></figure>
+
+</div>
+<details><summary>Art-direction notes and ranking rationale</summary>
+<p><b>With the paradise focus:</b> H joins A and B at the top. The palette now has an arc: paradise greens and lake blues (H), dusk warmth (B), molten orange (Atlas), ash grey (winters), and back to museum dark (G).</p>
+<p><b>Original ranking:</b> A (it is the interface pillar) › B (it is the tone pillar) › D (score-as-rock, and it doubles as replay) › E (crisis legibility) › G (epilogue) › C and F (needed only for the three-front stretch).</p>
+<p><b>Budget:</b> A, D, E and F are procedural polygons and text, well within the 60–85 KB cross-section budget. B and G are illustration-heavy, so keep them as small static SVG title cards or drop them to silhouettes.</p>
+<p><b>Shared rules:</b> warm palette for Hartford, molten for Atlas, cool blueprint for UK, ash grey for winters. No outlines on terrain, outlines only on interactive handles, and the fault handle is always gold.</p>
+</details>
+</section>
+
+<section id="audio">
+<h2>Sound you feel first.</h2>
+<p>Infrasound-heavy rumble arrives before an eruption is visible. A slow precession motif becomes the player's clock. <span class="tag prop">proposal</span> Each taxon adds one instrument to the lake ambience, so the paradise is literally a full chorus: frogsong-like temnospondyls, insect drones, fish-splash percussion. A losing biosphere audibly thins out, and the barren interval is near-silence with wind.</p>
+<p>The design principle: audio carries the state of the world, not just the mood. Real eruptions announce themselves through low-frequency vibration before anything is visible, and the game copies that — you feel the dike before you see it. The precession motif repeats on a 20-kyr turn cycle so an attentive player learns to anticipate the clock by ear. And because each taxon owns one instrument, the soundscape is an honest census: as the ledger thins, the chorus thins with it, and a dead basin is quiet in a way no health bar could communicate.</p>
+</section>
+
+<section id="scope">
+<h2>What exists and what is next.</h2>
+<p>The honest ledger of this project: the concept and research are done, the headless simulation exists and passes its tests, the greybox render exists, and everything past that is still ambition. This page is aspirational — it describes the game Riftkeepers could become, not a game that exists yet.</p>
+<table><tr><th>Item</th><th>State</th></tr>
+<tr><td>Concept document v1.0 (9 chapters)</td><td>Written 2026-11-27</td></tr>
+<tr><td>Three research briefs (slice, UI budget, ecosystem)</td><td>Complete. Total estimate 169–233 KB under the 250 KB limit</td></tr>
+<tr><td>MVP scope lock (Hartford, Acts I–II)</td><td>Locked 2026-11-27</td></tr>
+<tr><td>Slice 1: headless deterministic sim</td><td><b>Started 2026-12-01</b> (local, unpublished). See <a href="#slice1">the Slice 1 collapsible</a>. Exit check: sealed-lever and max-lever runs diverge within 3 cycles</td></tr>
+<tr><td>Slice 2: cross-section render (direction A)</td><td>Not started</td></tr>
+<tr><td>Slice 3: slow-time volcanic event</td><td>Not started</td></tr>
+<tr><td>Paradise focus: Act 0, speciation, 12-taxon bestiary</td><td>Proposed 2026-11-30. Not in the locked design. Tier 2 taxa go to the Full edition (and join Lite only if there's measured headroom), and Act 0 would need a design-lock amendment.</td></tr>
+<tr><td>Atlas / UK fronts, stress budget, Acts III–IV</td><td>Cut from MVP. Stretch</td></tr></table>
+</section>
+
+<section id="science">
+<h2>Every mechanic has a paper.</h2>
+<p>The claim of this section is literal: each core system is drawn from a published result about the end-Triassic. The short version of the science: the Central Atlantic Magmatic Province (CAMP) — Earth's largest continental volcanic province, covering ~11 million km² — erupted along the incipient Atlantic rifts, and high-precision dating ties it to the end-Triassic extinction within geologic instants. Intrusive sills preceded the first flows by ~100 kyr; the volcanism came in pulses recorded by mercury spikes; and the chemistry of Moroccan basalts matches the extinction sediments, ruling out an asteroid. The game is those findings, made playable.</p>
+<ul>
+<li>Blackburn et al. 2013 — U-Pb synchroneity of CAMP and the end-Triassic extinction (the extinction horizon and the first flows land at effectively the same date, 201.564±0.015 Ma)</li>
+<li>Davies et al. 2017, <i>Nature Communications</i> — intrusive CAMP activity ~100 kyr before the first flows (the basis for Act I's strategic window)</li>
+<li>Thibodeau et al. 2017, <i>PNAS</i> — Hg/TOC spikes and pulsed volcanism (mercury as a gauge; ≥3 pulses over ~700 kyr, the first in 3–4 sub-pulses)</li>
+<li>PGE studies (2019–2020) — Moroccan basalts match ETE sediments, which rules out an impact (the game's "no asteroid" stance is the science's stance)</li>
+<li>Olsen et al. — Hartford cyclostratigraphy, Van Houten cycles, Westfield Bed, Pompton Ashes (the turn clock, the deep-lake state, and the winter ash layers)</li>
+<li>BGS British Regional Geology — Iapetus Suture, Triassic New Red Sandstone, Palaeogene volcanism (the UK front's framework, and its 60-Myr-later lavas)</li>
+</ul>
+<p class="dim">Citations are taken from the concept document and haven't been re-verified for this page.</p>
+</section>
+
+</article></main>
+<footer>Riftkeepers · Jesse Woellhof / Hatzarcade · Aspirational concept wiki. All illustrations are original inline SVG made for this page, with no external assets.</footer>
+</body></html>
