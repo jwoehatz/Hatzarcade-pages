@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bugfall Fleet Action — BFA-1</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Crect%20width='16'%20height='16'%20fill='%23050807'/%3E%3Cellipse%20cx='8'%20cy='9.5'%20rx='4'%20ry='5'%20fill='%237fbf5a'/%3E%3Ccircle%20cx='8'%20cy='4'%20r='2.2'%20fill='%23e8a33d'/%3E%3Cpath%20d='M8%205v9M4.6%207.2%202.4%206M11.4%207.2%2013.6%206'%20stroke='%23050807'%20stroke-width='1.1'%20fill='none'/%3E%3C/svg%3E">
 <style>
 html,body{margin:0;height:100%;background:#050807;color:#d9e6d0;font-family:ui-monospace,Menlo,monospace;overflow:hidden}
 #cv{display:block;width:100vw;height:100vh}
@@ -60,6 +61,7 @@ html,body{margin:0;height:100%;background:#050807;color:#d9e6d0;font-family:ui-m
   <div id="mwdBar"><div id="mwdFill"></div></div>
   <div>LEVEL <span id="lvTxt">1</span></div>
   <div id="xpBar"><div id="xpFill"></div></div>
+  <div id="fireTxt">FIRE OFF <span style="opacity:.6">[K]</span></div>
 </div>
 <div id="levelO"><div id="lvPanel">
   <div id="lvTitle"></div>
@@ -102,6 +104,8 @@ const STAGE_LEN=90,LULL=8,ENEMY_CAP=120,SPORE_G=260,SPORE_T=1.4;
 // Boss sorties (sortie number → BOSSES key). Period 12: the cycle repeats after Crown (12).
 const BOSS_SORTIES={3:'broodmother',6:'warden',9:'ledger',12:'crown'};
 const MWD={max:1,burstSpd:420,burstDur:.5,coastDecay:2.2,drain:.55,regen:.22,cool:.7};
+const MISSILE={boost:.4,launch:70,cruise:240,turn:2.5,prox:18,life:3.5};
+const HOME_DEAD=.05; // homing projectile stops steering inside this angle error (rad), so it can't jitter on the target
 const PLAYER={r:14,hpMax:100,spd:170};
 const OUTPACED_TIME=3,REGROW=10;
 
@@ -225,10 +229,10 @@ let S,keys={},raf=0,last=0;
 function newState(){return{
   running:false,paused:false,t:0,score:0,xp:0,level:1,levelUp:false,lvTab:'buy',lvSel:0,
   p:{key:'samara',x:0,y:0,r:PLAYER.r,hp:PLAYER.hpMax,hpMax:PLAYER.hpMax,face:-Math.PI/2,vx:0,vy:0,
-     mwd:MWD.max,mwdT:0,mwdDir:0,outpaced:0,beamT:0,beamCharge:0,beamFire:0,hurt:0},
+     mwd:MWD.max,mwdT:0,mwdDir:0,outpaced:0,hurt:0},
   enemies:[],ships:[],zones:[],fx:[],texts:[],molts:[],mists:[],cover:[],leaves:[],crowns:[],
   focus:null,spawnAcc:0,stage:1,stageT:0,lull:0,bannerT:0,
-  shake:0,ticker:'',tickerT:0,ticks:0,boss:null,pulseT:0
+  shake:0,ticker:'',tickerT:0,ticks:0,boss:null,pulseT:0,fireOn:false,flagShots:0
 }}
 S=newState();
 globalThis.__S=S;
@@ -284,6 +288,7 @@ globalThis.__keyDown=e=>{
   if(S.levelUp){levelKey(k);return}
   if(k==='f'){if($('focusO').classList.contains('on'))focusClose();else focusOpen();return}
   if(k==='escape'&&$('focusO').classList.contains('on')){focusClose();return}
+  if(k==='k'&&!S.paused&&!S.over){setFire(!S.fireOn);return}
   if(k==='r'&&S.paused){restart();return}
   if((k===' '||k==='escape')&&S.running&&!S.over)togglePause();
 };
@@ -408,7 +413,7 @@ function spawnEnemy(type){
   const C=CASTES[type],a=Math.random()*TAU,d=Math.hypot(W,H)/2+60;
   const e={type,x:S.p.x+Math.cos(a)*d,y:S.p.y+Math.sin(a)*d,r:C.r,hp:C.hp*(1+S.t/300),maxhp:0,
     spd:C.spd,dmg:C.dmg,xp:C.xp,kx:0,ky:0,flash:0,dead:false,ph:Math.random()*9,
-    beamT:rand(0,C.cd),beamOn:0,sheen:Math.random()*TAU,lock:null,fireT:rand(0,C.cd)};
+    sheen:Math.random()*TAU,lock:null,fireT:rand(0,C.cd)};
   e.maxhp=e.hp;S.enemies.push(e);return e;
 }
 function spawnScout(){return spawnEnemy('scout')}
@@ -513,29 +518,17 @@ function updateEnemies(dt){
     e.flash=Math.max(0,e.flash-dt);
     if(l<e.r+p.r)flagshipHurt(e.dmg*dt*.5);
     e.fireT-=dt;
-    if(e.beamOn>0){
-      e.beamOn-=dt;
-      if(e.beamOn<=0){e.beamOn=0;e.lock=null}
-    }
   }
-  for(const e of S.enemies){
-    if(e.dead||!e.lock||e.beamOn<=0||e.type!=='scout')continue;
-    if(Math.floor(e.beamOn*10)%2===0){
-      flagshipHurt(e.dmg*dt*2);
-      for(const q of S.ships){
-        if(q.seed)continue;
-        const sx=e.lock.x-e.x,sy=e.lock.y-e.y,l2=sx*sx+sy*sy||1;
-        const t=Math.max(0,Math.min(1,((q.x-e.x)*sx+(q.y-e.y)*sy)/l2));
-        const px=e.x+sx*t,py=e.y+sy*t;
-        if((q.x-px)**2+(q.y-py)**2<HULLS[q.key].r*HULLS[q.key].r)shipHurt(q,e.dmg*dt*2);
-      }
-    }
-  }
-  S.enemies=S.enemies.filter(e=>!e.dead);
+  let j=0;for(let i=0;i<S.enemies.length;i++){const e=S.enemies[i];if(!e.dead)S.enemies[j++]=e}S.enemies.length=j;
 }
+function compactT(a){let j=0;for(let i=0;i<a.length;i++){const x=a[i];if(x.t>0)a[j++]=x}a.length=j}
+// Crowns keep 'set' entries regardless of life; only shards expire.
+function compactCrowns(a){let j=0;for(let i=0;i<a.length;i++){const c=a[i];if(c.k==='set'||c.life>0)a[j++]=c}a.length=j}
 
 // ---------- weapons: every shot picks its target via nearest() ----------
-// Flagship: build-to-release beam (charge while held, release on Space/fire). Ships: per-hull WPN table.
+// Flagship: fires its hull weapon only while the K toggle is on (off at start/restart/hull change). Ships: per-hull WPN table, automatic.
+// Trencher charges 1.2s then fires missiles (see enemy behaviors); flagship beams fire on release, no hold-to-charge.
+// Battleship arms carry no cooldown of their own; the caller gates them on fireT and resets it to H.cd once per volley.
 let curShip=null;
 function dmgMul(){return 1+.2*(curShip&&curShip.upg?curShip.upg.dmg:0)}
 function fireBeam(x,y,ang,len,w,dmg,src){
@@ -556,13 +549,20 @@ function flagshipWeapon(dt){
   if(p.outpaced>0||p.hp<=0)return;
   if(p.fireT===undefined)p.fireT=0;
   p.fireT-=dt*(1+.15*(p.upg?p.upg.rate:0));
+  if(!S.fireOn)return;
+  const n0=S.fx.length+S.zones.length;
   curShip=p;
-  if(H.arms){if(p.arms)for(const a of p.arms)WPN[a](p,H)}
+  if(H.arms){if(p.arms&&p.arms.length&&p.fireT<=0){for(const a of p.arms)WPN[a](p,H);p.fireT=H.cd}}
   else WPN[H.wpn](p,H);
   curShip=null;
+  S.flagShots+=S.fx.length+S.zones.length-n0;
+}
+function setFire(on){
+  S.fireOn=on;
+  const el=$('fireTxt');if(el){el.firstChild.textContent=on?'FIRE ON ':'FIRE OFF ';el.style.color=on?'#ffc34a':''}
 }
 // ---------- fleet ships + weapon behaviors (BFA-2) ----------
-// Every shot targets via nearest(). Homing = streak with per-frame steer. Slow-fields = zones, slow only.
+// Aimed shots target via nearest(); side/fan guns (cabbage, cactusFlak, agaveRosette, avShroud) fire face-relative. Homing = streak with per-frame steer. Slow-fields = zones, slow only.
 const SLOW_MULT=.45;
 function spawnShip(key,x,y){
   const H=HULLS[key];
@@ -591,80 +591,81 @@ function fireArc(s,tg,dmg){
   }
 }
 function inArc(s,a,half){const d=Math.atan2(Math.sin(a-s.face),Math.cos(a-s.face));return Math.abs(d)<=half}
+const WPN_DMG={samara:4,acorn:5,paired:4,tulipseed:8,tulipseedBeam:22,caltrop:3,cabbage:3,cabbageHome:6,squash:14,banana:4,lupine:8,foxglove:10,cactusFlak:2,cactusGlochid:6,cactusMissile:8,agaveLance:22,agaveRosette:2,avTier:3,avShroud:2};
 const WPN={
   samara(s,H){
     if(s.fireT>0)return;s.fireT=H.cd;
     const tg=nearest(s.x,s.y,240);if(!tg)return;
     const a=Math.atan2(tg.y-s.y,tg.x-s.x);if(!inArc(s,a,Math.PI/4))return;
-    if(Math.random()<.15){fireArc(s,tg,4);return}
-    for(const o of[-.08,.08])fireStreak(s.x,s.y,a+o,420,4,false);
+    if(Math.random()<.15){fireArc(s,tg,WPN_DMG.samara);return}
+    for(const o of[-.08,.08])fireStreak(s.x,s.y,a+o,420,WPN_DMG.samara,false);
   },
   acorn(s,H){
     if(s.fireT>0)return;
     const tg=nearest(s.x,s.y,160);if(!tg)return;s.fireT=H.cd;
     s.face=Math.atan2(tg.y-s.y,tg.x-s.x);
-    fireBeam(s.x,s.y,s.face,160,1.5,5,'ship');
+    fireBeam(s.x,s.y,s.face,160,1.5,WPN_DMG.acorn,'ship');
   },
   paired(s,H){
     if(s.fireT>0)return;
     const tg=nearest(s.x,s.y,150);if(!tg)return;s.fireT=H.cd;
     s.face=Math.atan2(tg.y-s.y,tg.x-s.x);
-    for(const o of[-.18,.18])fireBeam(s.x,s.y,s.face+o,150,1.5,4,'ship');
+    for(const o of[-.18,.18])fireBeam(s.x,s.y,s.face+o,150,1.5,WPN_DMG.paired,'ship');
   },
   tulipseed(s,H){
     if(s.fireT>0)return;s.fireT=H.cd;
     const tg=nearest(s.x,s.y,300);
-    if(tg)fireStreak(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),200,8,true);
+    if(tg)fireStreak(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),200,WPN_DMG.tulipseed,true);
     s.buildT=(s.buildT||0)+H.cd;
-    if(s.buildT>=2.4){s.buildT=0;fireBeam(s.x,s.y,s.face,260,6,22,'ship')}
+    if(s.buildT>=2.4){s.buildT=0;fireBeam(s.x,s.y,s.face,260,6,WPN_DMG.tulipseedBeam,'ship')}
   },
   caltrop(s,H){
     if(s.fireT>0)return;s.fireT=H.cd;
     const tg=nearest(s.x,s.y,220);if(!tg)return;
     const a=Math.atan2(tg.y-s.y,tg.x-s.x);if(!inArc(s,a,Math.PI/4))return;
-    fireBeam(s.x,s.y,a,180,1.2,3,'ship');
+    fireBeam(s.x,s.y,a,180,1.2,WPN_DMG.caltrop,'ship');
   },
   cabbage(s,H){
     if(s.fireT>0)return;s.fireT=H.cd;
     for(const side of[-1,1]){
       const a=s.face+side*Math.PI/2;
-      for(const o of[-.12,0,.12])fireStreak(s.x,s.y,a+o,380,3,false);
+      for(const o of[-.12,0,.12])fireStreak(s.x,s.y,a+o,380,WPN_DMG.cabbage,false);
     }
-    const tg=nearest(s.x,s.y,260);if(tg)fireStreak(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),160,6,true);
+    const tg=nearest(s.x,s.y,260);if(tg)fireStreak(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),160,WPN_DMG.cabbageHome,true);
   },
   squash(s,H){
     if(s.fireT>0)return;
     const tg=nearest(s.x,s.y,220);if(!tg)return;
     s.fireT=H.cd;
     const a=Math.atan2(tg.y-s.y,tg.x-s.x);
-    for(const side of[-1,1]){const sa=s.face+side*Math.PI/2;if(Math.cos(a-sa)>.5)fireBeam(s.x,s.y,sa,200,4,14,'ship')}
+    for(const side of[-1,1]){const sa=s.face+side*Math.PI/2;if(Math.cos(a-sa)>.5)fireBeam(s.x,s.y,sa,200,4,WPN_DMG.squash,'ship')}
   },
   banana(s,H){
     if(s.fireT>0)return;
     const tg=nearest(s.x,s.y,240);if(!tg)return;s.fireT=H.cd;
     s.face=Math.atan2(tg.y-s.y,tg.x-s.x);
     s.alt=(s.alt||0)^1;
-    for(let i=0;i<4;i++){if(i%2===s.alt){const o=(i-1.5)*5,px=-Math.sin(s.face)*o,py=Math.cos(s.face)*o;fireBeam(s.x+px,s.y+py,s.face,240,1.5,4,'ship')}}
+    for(let i=0;i<4;i++){if(i%2===s.alt){const o=(i-1.5)*5,px=-Math.sin(s.face)*o,py=Math.cos(s.face)*o;fireBeam(s.x+px,s.y+py,s.face,240,1.5,WPN_DMG.banana,'ship')}}
   },
   lupine(s,H){
     if(s.fireT>0)return;s.fireT=H.cd;
     const tg=nearest(s.x,s.y,420);
-    if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),380,2,8,'ship');
+    if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),380,2,WPN_DMG.lupine,'ship');
   },
   foxglove(s,H){
     if(s.fireT>0)return;s.fireT=H.cd;
     const tg=nearest(s.x,s.y,300);
     const a=tg?Math.atan2(tg.y-s.y,tg.x-s.x):s.face+Math.PI;
-    fireStreak(s.x,s.y,a,170,10,true);
+    fireStreak(s.x,s.y,a,170,WPN_DMG.foxglove,true);
   },
-  cactusFlak(s){fireStreak(s.x,s.y,s.face+rand(-.5,.5),380,2,false)},
-  cactusGlochid(s){const tg=nearest(s.x,s.y,300);if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),300,2,6,'ship')},
-  cactusMissile(s){const tg=nearest(s.x,s.y,360);if(tg)fireStreak(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x)+Math.PI,160,8,true)},
-  agaveLance(s){const tg=nearest(s.x,s.y,360);if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),340,5,22,'ship')},
-  agaveRosette(s){for(let i=0;i<4;i++)fireStreak(s.x,s.y,s.face+i*Math.PI/2+rand(-.1,.1),360,2,false)},
+  cactusFlak(s){fireStreak(s.x,s.y,s.face+rand(-.5,.5),380,WPN_DMG.cactusFlak,false)},
+  cactusGlochid(s){const tg=nearest(s.x,s.y,300);if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),300,2,WPN_DMG.cactusGlochid,'ship')},
+  cactusMissile(s){const tg=nearest(s.x,s.y,360);if(tg)fireStreak(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x)+Math.PI,160,WPN_DMG.cactusMissile,true)},
+  agaveLance(s){const tg=nearest(s.x,s.y,360);if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),340,5,WPN_DMG.agaveLance,'ship')},
+  agaveRosette(s){for(let i=0;i<4;i++)fireStreak(s.x,s.y,s.face+i*Math.PI/2+rand(-.1,.1),360,WPN_DMG.agaveRosette,false)},
   agaveMortar(s){const tg=nearest(s.x,s.y,280);if(tg)fireSlowZone(tg.x,tg.y,46,4)},
-  avTier(s){const tg=nearest(s.x,s.y,300);if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),260,1.5,3,'ship')},
-  avShroud(s){for(let i=-2;i<=2;i++)fireBeam(s.x,s.y,s.face+i*.12,220,1.2,2,'ship')},
+  avTier(s){const tg=nearest(s.x,s.y,300);if(tg)fireBeam(s.x,s.y,Math.atan2(tg.y-s.y,tg.x-s.x),260,1.5,WPN_DMG.avTier,'ship')},
+  avShroud(s){for(let i=-2;i<=2;i++)fireBeam(s.x,s.y,s.face+i*.12,220,1.2,WPN_DMG.avShroud,'ship')},
   avFog(s){fireSlowZone(s.x+Math.cos(s.face)*60,s.y+Math.sin(s.face)*60,70,3)},
 };
 function shipWeapons(dt){
@@ -673,7 +674,7 @@ function shipWeapons(dt){
     const H=HULLS[s.key];
     s.fireT-=dt*(1+.15*(s.upg?s.upg.rate:0));
     curShip=s;
-    if(H.arms){if(s.arms)for(const a of s.arms)WPN[a](s,H)}
+    if(H.arms){if(s.arms&&s.arms.length&&s.fireT<=0){for(const a of s.arms)WPN[a](s,H);s.fireT=H.cd}}
     else WPN[H.wpn](s,H);
     curShip=null;
   }
@@ -685,16 +686,18 @@ function updateProj(dt){
       const tg=nearest(f.x,f.y,260);
       if(tg){
         const want=Math.atan2(tg.y-f.y,tg.x-f.x),cur=Math.atan2(f.vy,f.vx),sp=Math.hypot(f.vx,f.vy);
-        const d=Math.atan2(Math.sin(want-cur),Math.cos(want-cur)),na=cur+Math.max(-3*dt,Math.min(3*dt,d));
-        f.vx=Math.cos(na)*sp;f.vy=Math.sin(na)*sp;
+        const d=Math.atan2(Math.sin(want-cur),Math.cos(want-cur));
+        if(Math.abs(d)>HOME_DEAD){const na=cur+Math.max(-3*dt,Math.min(3*dt,d));f.vx=Math.cos(na)*sp;f.vy=Math.sin(na)*sp}
       }
     }
     f.x+=f.vx*dt;f.y+=f.vy*dt;
     for(const e of S.enemies){if(e.dead)continue;if((e.x-f.x)**2+(e.y-f.y)**2<(e.r+3)**2){hurtEnemy(e,f.dmg);f.life=0;break}}
   }
   for(const z of S.zones){z.life-=dt;for(const e of S.enemies){if(e.dead)continue;if((e.x-z.x)**2+(e.y-z.y)**2<z.r*z.r)e.slow=Math.max(e.slow||0,SLOW_MULT)}}
-  S.zones=S.zones.filter(z=>z.life>0);
+  compactLife(S.zones);
 }
+// In-place sweep: keeps array order, drops entries with life<=0, no per-frame allocation.
+function compactLife(a){let j=0;for(let i=0;i<a.length;i++){const x=a[i];if(x.life>0)a[j++]=x}a.length=j}
 function hitShipAt(x,y,r,dmg){
   const p=S.p;
   if(p.outpaced<=0&&(p.x-x)**2+(p.y-y)**2<(PLAYER.r+r)**2){flagshipHurt(dmg);return true}
@@ -723,6 +726,27 @@ function updateEnemyProj(dt){
       }
       if(f.t>=f.dur){
         if(!f.dud)S.mists.push({x:f.x,y:f.y,r:46,life:SPORE_T,max:SPORE_T});
+        f.life=0;
+      }
+    }else if(f.k==='emissile'){
+      f.t+=dt;
+      const tg=nearestShip(f.x,f.y,400);
+      let sp=Math.hypot(f.vx,f.vy);
+      const targetSp=f.t<MISSILE.boost?MISSILE.launch:MISSILE.cruise;
+      sp+=(targetSp-sp)*Math.min(1,dt*3);
+      let ang=Math.atan2(f.vy,f.vx);
+      if(tg&&f.t>=MISSILE.boost){
+        const want=Math.atan2(tg.y-f.y,tg.x-f.x);
+        const d=Math.atan2(Math.sin(want-ang),Math.cos(want-ang));
+        ang+=Math.max(-MISSILE.turn*dt,Math.min(MISSILE.turn*dt,d));
+      }
+      f.vx=Math.cos(ang)*sp;
+      f.vy=Math.sin(ang)*sp;
+      f.x+=f.vx*dt;
+      f.y+=f.vy*dt;
+      if(tg&&Math.hypot(tg.x-f.x,tg.y-f.y)<MISSILE.prox){
+        hitShipAt(f.x,f.y,MISSILE.prox,f.dmg);
+        burst(f.x,f.y,'#ff6a3d',4);
         f.life=0;
       }
     }
@@ -758,6 +782,9 @@ function shipFlock(dt){
 }
 // ---------- enemy caste weapons (fire at ships via nearestShip) ----------
 function enemyFireStreak(x,y,ang,spd,dmg){S.fx.push({k:'eproj',x,y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,life:1.6,max:1.6,dmg,col:'#ff9a4a'})}
+function enemyFireMissile(x,y,ang,dmg){
+  S.fx.push({k:'emissile',x,y,vx:Math.cos(ang)*MISSILE.launch,vy:Math.sin(ang)*MISSILE.launch,t:0,dmg,life:MISSILE.life,max:MISSILE.life,col:'#ff6a3d'});
+}
 function enemyFireArc(x,y,tx,ty,dmg,dud,split){
   const dx=tx-x,dy=ty-y,d=Math.hypot(dx,dy)||1,t=Math.min(1.6,d/170);
   S.fx.push({k:'spore',x,y,sx:x,sy:y,vx:dx/t,vy:dy/t-.5*SPORE_G*t,t:0,dur:t,dmg,dud:!!dud,split:!!split,life:t+.01,max:t+.01,col:AMBER});
@@ -770,10 +797,11 @@ const EWPN={
     const a=Math.atan2(tg.y-e.y,tg.x-e.x);
     for(const o of[-.08,.08])enemyFireStreak(e.x,e.y,a+o,260,SCOUT.dmg*.5);
   },
-  spore(e){ // 3 arcing homing spore bombs; mild homing via arc target re-aim
+  spore(e){ // 3 homing missiles; 0.4s launch boost telegraph, then turn-rate-limited homing
     if(e.fireT>0)return;e.fireT=CASTES.spore.cd;
-    const tg=nearestShip(e.x,e.y,300);if(!tg)return;
-    for(let i=-1;i<=1;i++)enemyFireArc(e.x,e.y,tg.x+i*16,tg.y,CASTES.spore.dmg);
+    const tg=nearestShip(e.x,e.y,320);if(!tg)return;
+    const a=Math.atan2(tg.y-e.y,tg.x-e.x);
+    for(const o of[-.25,0,.25])enemyFireMissile(e.x,e.y,a+o,CASTES.spore.dmg);
   },
   drakefly(e){ // dual streak tracers, 90 degree firing arc
     if(e.fireT>0)return;e.fireT=CASTES.drakefly.cd;
@@ -781,26 +809,22 @@ const EWPN={
     const a=Math.atan2(tg.y-e.y,tg.x-e.x);
     for(const o of[-.4,.4])enemyFireStreak(e.x,e.y,a+o,240,CASTES.drakefly.dmg);
   },
-  trencher(e){ // charge (thin amber scoring line) then release a beam through the line
+  trencher(e){ // 1.2s charge-line telegraph, then a 3-missile barrage (no beam)
     if(e.charge===undefined)e.charge=0;
     if(e.charge>0){
       e.charge-=S.dt;
-      e.lock=e.lock||{x:e.x,y:e.y};
       if(e.charge<=0){
-        e.charge=0;e.beamOn=.35;e.fireT=CASTES.trencher.cd;
-        const dx=e.lock.x-e.x,dy=e.lock.y-e.y,l=Math.hypot(dx,dy)||1;
-        for(const q of [S.p,...S.ships]){
-          if(q.seed||q===S.p&&S.p.outpaced>0)continue;
-          const t=Math.max(0,Math.min(1,((q.x-e.x)*dx+(q.y-e.y)*dy)/(l*l)));
-          const px=e.x+dx*t,py=e.y+dy*t,R=(q===S.p?PLAYER.r:HULLS[q.key].r)+3;
-          if((q.x-px)**2+(q.y-py)**2<R*R){if(q===S.p)flagshipHurt(e.dmg);else shipHurt(q,e.dmg)}
+        e.charge=0;e.fireT=CASTES.trencher.cd;
+        const tg=nearestShip(e.x,e.y,360);
+        if(tg){
+          const a=Math.atan2(tg.y-e.y,tg.x-e.x);
+          for(const o of[-.3,0,.3])enemyFireMissile(e.x,e.y,a+o,CASTES.trencher.dmg*.8);
         }
-        e.lock=null;
       }
       return;
     }
     if(e.fireT>0)return;
-    const tg=nearestShip(e.x,e.y,320);
+    const tg=nearestShip(e.x,e.y,360);
     if(tg){e.charge=1.2;e.lock={x:tg.x,y:tg.y};e.fireT=CASTES.trencher.cd}
   },
   hoarder(e){ // 3 tracers per side broadside
@@ -833,7 +857,7 @@ function bossSpawn(key){
   const d=BOSSES[key],a=Math.random()*TAU,dist=Math.max(W,H)*.6;
   const e={boss:true,key,type:key,x:S.p.x+Math.cos(a)*dist,y:S.p.y+Math.sin(a)*dist,r:d.r,hp:d.hp,maxhp:d.hp,
     molt:0,flash:0,ph:Math.random()*9,face:0,cx:S.p.x,cy:S.p.y,t:0,ping:null,shed:null,
-    retreat:false,retT:0,retA:0,cd:{},dead:false,lock:null,beamOn:0,fireT:0};
+    retreat:false,retT:0,retA:0,cd:{},dead:false,lock:null,fireT:0};
   for(const k in d.cd)e.cd[k]=rand(1,d.cd[k]);
   S.enemies.push(e);S.boss=e;return e;
 }
@@ -1062,7 +1086,7 @@ BOSSES.ledger={
     if(Math.hypot(e.x-ox,e.y-oy)>.01)e.face=Math.atan2(e.y-oy,e.x-ox);
   },
   tick(e,dt){
-    if(e.lanes){for(const l of e.lanes)l.t-=dt;e.lanes=e.lanes.filter(l=>l.t>0)}
+    if(e.lanes){for(const l of e.lanes)l.t-=dt;compactT(e.lanes)}
     if(e.ping&&Math.hypot(e.ping.ref.x-e.ping.x,e.ping.ref.y-e.ping.y)>70)e.ping=null;
     const T=e.tally;
     if(T){
@@ -1228,18 +1252,18 @@ function update(dt){
   updateEnemyProj(S.pulseT>0?dt*2:dt);
   for(const f of S.fx)f.life-=dt;
   for(const f of S.fx)if(f.k==='p'){f.x+=f.vx*dt;f.y+=f.vy*dt}
-  S.fx=S.fx.filter(f=>f.life>0);
+  compactLife(S.fx);
   for(const m of S.mists){m.life-=dt}
-  S.mists=S.mists.filter(m=>m.life>0);
+  compactLife(S.mists);
   for(const l of S.leaves){l.life-=dt;l.y+=l.vy*dt;l.a+=l.va*dt}
-  S.leaves=S.leaves.filter(l=>l.life>0);
+  compactLife(S.leaves);
   for(const c of S.crowns){if(c.k==='shard'){c.x+=c.vx*dt;c.y+=c.vy*dt;c.a+=c.va*dt;c.life-=dt}}
-  S.crowns=S.crowns.filter(c=>c.k==='set'||c.life>0);
+  compactCrowns(S.crowns);
   if(S.bannerT>0){S.bannerT-=dt;if(S.bannerT<=0)$('banner').classList.remove('on')}
   for(const m of S.molts){m.life-=dt;m.x+=m.vx*dt;m.y+=m.vy*dt;m.a+=m.va*dt;m.vy+=12*dt}
-  S.molts=S.molts.filter(m=>m.life>0);
+  compactLife(S.molts);
   for(const t of S.texts)t.life-=dt;
-  S.texts=S.texts.filter(t=>t.life>0);
+  compactLife(S.texts);
   S.shake=Math.max(0,S.shake-dt);
   if(S.tickerT>0)S.tickerT-=dt;
   if(S.tickerT<=0&&S.ticker){S.ticker='';$('ticker').textContent=''}
@@ -1278,6 +1302,16 @@ const FX_DRAW={
     ctx.beginPath();ctx.arc(f.x,f.y,f.r*(1-k)+12,0,TAU);ctx.stroke();
     ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1},
   eproj(f,k){drawStreak(f.x,f.y,f.vx,f.vy,f.col,Math.hypot(f.vx,f.vy)*.05+3,k,1.2)},
+  emissile(f,k){
+    const ang=Math.atan2(f.vy,f.vx);
+    drawStreak(f.x,f.y,f.vx,f.vy,f.col,8,k,2.5);
+    ctx.globalAlpha=k*.5;
+    ctx.fillStyle='#ffb347';
+    ctx.beginPath();
+    ctx.arc(f.x-Math.cos(ang)*6,f.y-Math.sin(ang)*6,2,0,TAU);
+    ctx.fill();
+    ctx.globalAlpha=1;
+  },
   spore(f,k){ctx.globalAlpha=k*.9;ctx.fillStyle=AMBER;ctx.beginPath();ctx.arc(f.x,f.y,3.5,0,TAU);ctx.fill();ctx.globalAlpha=1},
   mote(f,k){ctx.globalAlpha=k*.8;ctx.fillStyle=AMBER;ctx.beginPath();ctx.arc(f.x,f.y,2.5,0,TAU);ctx.fill();ctx.globalAlpha=1},
   muzzle(f,k){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=k;ctx.fillStyle=f.col;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(1.4-k*.4),0,TAU);ctx.fill();ctx.globalAlpha=k*.5;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(2.2-k*1.2),0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1},
@@ -1338,14 +1372,6 @@ function drawBeetle(e){
   if(e.type==='trencher'&&e.charge>0&&e.lock){
     const lx=e.lock.x-e.x,ly=e.lock.y-e.y,a=.3+(1-e.charge/1.2)*.6;
     ctx.globalAlpha=a;ctx.strokeStyle=AMBER;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,bob);ctx.lineTo(lx,ly);ctx.stroke();ctx.globalAlpha=1;
-  }
-  if(e.type==='trencher'&&e.beamOn>0&&e.lock){
-    ctx.globalAlpha=Math.min(1,e.beamOn*3);ctx.strokeStyle=AMBER;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,bob);ctx.lineTo(e.lock.x-e.x,e.lock.y-e.y);ctx.stroke();ctx.globalAlpha=1;
-  }
-  if(e.beamOn>0&&e.lock){
-    const lx=e.lock.x-e.x,ly=e.lock.y-e.y,on=Math.floor(e.beamOn*20)%2===0;
-    if(on){ctx.strokeStyle=AMBER;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,bob);ctx.lineTo(lx,ly);ctx.stroke()}
-    ctx.strokeStyle=AMBER;ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.beginPath();ctx.arc(lx,ly,10,0,TAU);ctx.stroke();ctx.setLineDash([]);
   }
   ctx.restore();
 }
@@ -1502,7 +1528,6 @@ function drawFlagship(){
   else{ctx.save();ctx.scale(1.7,1.7);H.draw(H.r);ctx.restore()} // flagship = hull art at 1.7x — reads above escorts
   ctx.strokeStyle=AMBER;ctx.lineWidth=1.5;ctx.setLineDash([4,3]); // command ring
   ctx.beginPath();ctx.arc(0,0,H.r*1.7+6,0,TAU);ctx.stroke();ctx.setLineDash([]);
-  if(p.beamCharge>0){ctx.globalAlpha=p.beamCharge;ctx.strokeStyle='#ff8c2e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,H.r*1.7+10+p.beamCharge*8,0,TAU);ctx.stroke();ctx.globalAlpha=1}
   ctx.restore();
 }
 function drawShips(){
@@ -1683,7 +1708,8 @@ function promoteFlagship(s){
   S.ships=S.ships.filter(q=>q!==s);
   S.ships.push(old);
   if(s.seed){s.seed=false;s.hull=s.hullMax*.5}
-  S.p={...p,key:s.key,x:s.x,y:s.y,face:s.face,vx:0,vy:0,beamCharge:0,beamFire:0,outpaced:0,hurt:0,hp:s.hull,hpMax:s.hullMax,upg:s.upg||{hull:0,dmg:0,rate:0},arms:s.arms};
+  S.p={...p,key:s.key,x:s.x,y:s.y,face:s.face,vx:0,vy:0,outpaced:0,hurt:0,hp:s.hull,hpMax:s.hullMax,upg:s.upg||{hull:0,dmg:0,rate:0},arms:s.arms};
+  setFire(false);
   announce('NEW FLAGSHIP — '+HULLS[s.key].name,3);
 }
 // ---------- loop ----------
@@ -1700,7 +1726,7 @@ function loop(now){
 const CONTROLS_HTML=`
   <div class="ovTitle">PAUSED</div>
   <div class="ovCtl">
-    <b>WASD</b> move &nbsp; flagship fires its hull weapon automatically &nbsp; <b>Shift</b> MWD boost<br>
+    <b>WASD</b> move &nbsp; <b>K</b> toggle flagship fire (starts OFF) &nbsp; <b>Shift</b> MWD boost<br>
     <b>F</b> fleet directive wheel &nbsp; <b>B / U</b> buy / upgrade tabs &nbsp; <b>Esc</b> close screens<br>
     <b>Space</b> unpause &nbsp; <b>Enter</b> launch &nbsp; <b>R</b> restart sortie
   </div>
@@ -1716,7 +1742,7 @@ function startScreen(){
       const H=HULLS[k];
       return `<div class="ovHull${i===0?' sel':''}" data-k="${k}"><div class="ovName">${H.name}</div><div class="ovCls">${H.cls.toUpperCase()}</div><div class="ovBlurb">${HULL_BLURB[k]}</div></div>`;
     }).join('')}</div>
-    <div class="ovSub">↑↓ or click to select · ENTER launches</div>`;
+    <div class="ovSub">↑↓ or click to select · ENTER launches · <b>K</b> toggles flagship fire (starts OFF)</div>`;
   o.style.display='flex';
   S.pickSel=0;
   for(const d of o.querySelectorAll('.ovHull')){
@@ -1731,7 +1757,7 @@ function pickSel(i){
 }
 function start(){
   const key=HULL_KEYS[S.pickSel||0];
-  S=newState();S.running=true;globalThis.__S=S;
+  S=newState();S.running=true;globalThis.__S=S;setFire(false);
   S.p.key=key;
   $('over').style.display='none';
   for(let i=0;i<3;i++)spawnShip('samara',S.p.x+(i-1)*24,S.p.y+30);
@@ -1747,8 +1773,9 @@ function togglePause(){
 }
 function restart(){
   S.running=false;S.paused=false;keys={};
-  startScreen();
+  startScreen();setFire(false);
 }
+globalThis.__GAME__={get S(){return S},update,start,restart,setFire,spawnShip,promoteFlagship,pickSel,HULLS};
 startScreen(); // boot at end: startScreen reads HULL_BLURB, declared above but after the input block
 })();
 </script>
