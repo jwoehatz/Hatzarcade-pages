@@ -120,14 +120,14 @@
  * TUNING (nurture = growth points)
  *   thresholds (cumulative nurture to REACH stage):
  *     0:0  1:150  2:900  3:2400  4:5000  5:9000  6:14000  7:20000  8:26000  9:32000
- *   tendNurture 10 per click. idleNurturePerMin 30 at rate 1 (×rate, 0.5..0.85
+ *   tendNurture 25 per click. idleNurturePerMin 30 at rate 1 (×rate, 0.5..0.85
  *   in practice → 15..25.5/min, 900..1530/h). Tending is ~20× idle per minute
  *   at one click every 2 s.
  *   Pacing check: active play at ~0.5 click/s = 300/min → stage 5 (9000) in
  *   ~30 min (20–40 with slower/faster clicking). Stage 9 (32000): e.g. 1 h of
  *   tending (18000) + ~9 h idle at 0.75 (~12000), or ~24 h pure idle — "a few
  *   hours of mixed play" to a day of leaving it running.
- *   bloomMatureMs 240000 (4 min). levelCap 10.
+ *   bloomMatureMs 120000 (2 min). levelCap 10.
  *   butterflies: spawnPerMin 1.5, caterpillarMs 12000, chrysalisMs 8000,
  *   butterflyMs 10000 (flight before pollinating), cap 4.
  *
@@ -233,9 +233,9 @@
   function layerFlavor(kind, layer) { const k = kindOf(kind), row = FLAVOR[layer]; return row ? row[k.id] : null; }
 
   const TUNING = Object.freeze({
-    tendNurture: 10,
+    tendNurture: 25,
     idleNurturePerMin: 30,
-    bloomMatureMs: 240000,
+    bloomMatureMs: 120000,
     levelCap: 10,
     standMultiplier: 1.5,   // a bouquet sale is worth more than a direct harvest
     standCap: 12,           // bouquets held at once; beyond this harvests pay tokens directly
@@ -1003,7 +1003,7 @@
     ctx.save(); ctx.beginPath(); ctx.arc(G.x, G.y, G.r, 0, TAU); ctx.clip();
     if (live && L.vineStrands > 0 && v.tree.h > 0) for (const vn of vineList(v)) drawVine(ctx, vn, v, G, t, sp, glowOn);
     if (live && L.bromeliadCups > 0 && v.tree.R > 0) for (const cup of cupList(v)) drawBromeliad(ctx, cup, v, G, t, sp, glowOn);
-    if (live && global.Flora) for (const bl of v.blooms) { if (!bl || !bl.key) continue; const u = unitBloom(v, bl), w = world(G, u.ux, u.uy), growth = clamp(+bl.growth || 0, 0, 1); let stage = bl.harvestT > 0 && bl.harvestT < 1.5 ? 4 : bl.mature ? 3 : BLOOM_STAGE(growth); try { global.Flora.drawPlant(ctx, { type: bl.key, stage, seed: bl.seed === undefined ? bl.key : bl.seed, lineage: v.li, x: w.x, y: w.y, t, scale: u.k * kf, glow: glowOn ? glowMul : 0, evo: !!bl.evo, harvestT: bl.harvestT || 0, routeAngle: bl.routeAngle }); } catch (e) { /* unknown bloom key: skip, never throw mid-frame */ }
+    if (live && global.Flora) for (let bi = 0; bi < v.blooms.length; bi++) { const bl = v.blooms[bi]; if (!bl || !bl.key) continue; const u = unitBloom(v, bl), w = world(G, u.ux, u.uy), growth = clamp(+bl.growth || 0, 0, 1); let stage = bl.harvestT > 0 && bl.harvestT < 1.5 ? 4 : bl.mature ? 3 : BLOOM_STAGE(growth); try { if (!isLive(v.id, bi) && global.Flora.stampPlant) global.Flora.stampPlant(ctx, bl.key, stage, bl.seed === undefined ? bl.key : bl.seed, v.li, w.x, w.y, u.k * kf); else global.Flora.drawPlant(ctx, { type: bl.key, stage, seed: bl.seed === undefined ? bl.key : bl.seed, lineage: v.li, x: w.x, y: w.y, t, scale: u.k * kf, glow: glowOn ? glowMul : 0, evo: !!bl.evo, harvestT: bl.harvestT || 0, routeAngle: bl.routeAngle }); } catch (e) { /* unknown bloom key: skip, never throw mid-frame */ }
       drawBloomDecor(ctx, v, bl, u, w, kf, stage); }
     if (live && v.stage >= 9) drawAurora(ctx, v, G, t, sp, dusk, lod);
     ctx.restore();
@@ -1046,8 +1046,38 @@
     for (const [l, b, li, kd2] of want) { const k = key(l, b, li, kd2); if (caches.has(k) || pending.has(k)) continue; pending.add(k); const run = () => { pending.delete(k); getCache(l, b, li, kd2); }; if (global.requestIdleCallback) global.requestIdleCallback(run, { timeout: 1000 }); else global.setTimeout(run, 0); }
     if (global.Flora) for (const bl of v.blooms) if (bl && bl.key) try { global.Flora.warm({ type: bl.key, stage: bl.mature ? 3 : BLOOM_STAGE(+bl.growth || 0), seed: bl.seed === undefined ? bl.key : bl.seed, lineage: v.li }); } catch (e) { /* unknown key */ }
   }
+  /* ───────────── 12-plant live-draw gate (PLAN §8 "Live-draw threshold: 12 plants") ─────────────
+   * gate(views) runs once per frame BEFORE drawSpace. It counts drawable blooms
+   * (bl && bl.key) across every Space; at or under LIVE_DRAW_MAX all stay live.
+   * Above it, the top 12 by a deterministic rule stay live — interacting first
+   * (harvest flare running or bl.interact truthy), then newest (bl.openedAt),
+   * then lowest id (bl.seed) — and the rest stamp from cached sprites with no
+   * sway or overlays. Preallocated typed arrays only: zero per-frame allocation.
+   * Without a gate() call this frame, drawSpace draws every bloom live. */
+  const LIVE_DRAW_MAX = 12, GATE_CAP = 256, GATE_SPACES = 64;
+  const gSpace = new Int32Array(GATE_CAP), gIdx = new Int32Array(GATE_CAP), gInt = new Uint8Array(GATE_CAP), gNew = new Float64Array(GATE_CAP), gId = new Float64Array(GATE_CAP), gPick = new Uint8Array(GATE_CAP);
+  const gOff = new Int32Array(GATE_SPACES).fill(-1), gLen = new Int32Array(GATE_SPACES), gLive = new Uint8Array(GATE_CAP);
+  const gStat = { drawable: 0, live: 0, cached: 0, frame: 0 };
+  let gOn = false;
+  function better(a, b) { if (gInt[a] !== gInt[b]) return gInt[a] > gInt[b]; if (gNew[a] !== gNew[b]) return gNew[a] > gNew[b]; return gId[a] < gId[b]; }
+  function gate(views) {
+    gOff.fill(-1); let n = 0, slot = 0;
+    for (let s = 0; s < views.length; s++) {
+      const sp = views[s]; if (!sp) continue; const id = sp.id | 0, bl = Array.isArray(sp.blooms) ? sp.blooms : null; if (id < 0 || id >= GATE_SPACES) continue;
+      gOff[id] = slot; gLen[id] = bl ? bl.length : 0;
+      if (bl) for (let i = 0; i < bl.length && slot < GATE_CAP; i++, slot++) { const b = bl[i]; gLive[slot] = 0; if (!b || !b.key || n >= GATE_CAP) continue;
+        gSpace[n] = slot; gIdx[n] = i; gInt[n] = (b.interact || (b.harvestT > 0 && b.harvestT < 1.5)) ? 1 : 0; gNew[n] = +b.openedAt || 0; gId[n] = b.seed === undefined ? id * 1000 + i : +b.seed || 0; gPick[n] = 0; n++; }
+    }
+    let live = 0;
+    if (n <= LIVE_DRAW_MAX) { for (let i = 0; i < n; i++) gLive[gSpace[i]] = 1; live = n; }
+    else for (; live < LIVE_DRAW_MAX; live++) { let best = -1; for (let i = 0; i < n; i++) if (!gPick[i] && (best < 0 || better(i, best))) best = i; gPick[best] = 1; gLive[gSpace[best]] = 1; }
+    gStat.drawable = n; gStat.live = live; gStat.cached = n - live; gStat.frame++; gOn = true; return gStat;
+  }
+  function isLive(spaceId, i) { if (!gOn) return true; const id = spaceId | 0; if (id < 0 || id >= GATE_SPACES || gOff[id] < 0 || i >= gLen[id]) return true; return gLive[gOff[id] + i] === 1; }
+  function gateStats() { return gStat; }
+
   function stats() { let bytes = 0; for (const o of caches.values()) bytes += o.canvas.width * o.canvas.height * 4; return { built: caches.size, pending: pending.size, max: 3 * (1 + 4 * BUCKETS * 4 + 4), bytes }; }
 
-  global.SpaceRender = Object.freeze({ LAYERS, KINDS, KIND_NAMES, BUCKETS, LINEAGE_TINTS, REF_R, drawSpace, drawRim, drawSynergyAura, drawStand, standAnchor, layerAnchor, bloomAnchor, drawButterfly, warm, stats, view });
+  global.SpaceRender = Object.freeze({ LAYERS, KINDS, KIND_NAMES, BUCKETS, LINEAGE_TINTS, REF_R, drawSpace, drawRim, drawSynergyAura, drawStand, standAnchor, layerAnchor, bloomAnchor, drawButterfly, warm, stats, view, gate, isLive, gateStats, LIVE_DRAW_MAX });
 })(typeof window === 'undefined' ? globalThis : window);
 

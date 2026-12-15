@@ -111,6 +111,8 @@ let attentionPool=0, poolSpent=0, sessionStart=Date.now(), sessionActions=0;
 let fauna=[], ecoAccum=0, ecoLast=Date.now(), faunaAccum=0, gardenVisitorDraw=0;
 let pests=[], pestAccum=0, autotoolLastClear=-1e9;
 let visitors=[], visitorAccum=0, scoreBreakdown=null, scoreAccum=0, lastMomentId=null, gardenCardShown=null;
+// Soil hint: one reused record, so a bare-soil click never allocates in the draw path.
+const soilHint={x:0,y:0,gx:0,gy:0,gr:0,age:9,duration:1.2}, SOIL_NOTICE_MS=2500;let soilNoticeAt=-1e9;
 let tendPulses=[], harvestT=new Map(), freeBloomUsed=[false,false,false], hoverCardAt=0;
 
 // ---------- derived helpers ----------
@@ -142,7 +144,7 @@ function wrapText(c,text,maxW){
 function renderView(sp,now=Date.now()){
   const blooms=(sp.blooms||[]).map(b=>{
     const ht=harvestT.get(`${sp.id}:${b.key}`);
-    return {key:b.key,layer:RENDER_LAYER[b.layer]||'moss',growth:b.growth,mature:b.mature,seed:sp.id*100+Succession.BLOOM_KEYS.indexOf(b.key)*7,level:b.level,harvestT:ht?(now-ht)/1000:0};
+    return {key:b.key,layer:RENDER_LAYER[b.layer]||'moss',openedAt:b.openedAt,interact:sp.id===focusSpace,growth:b.growth,mature:b.mature,seed:sp.id*100+Succession.BLOOM_KEYS.indexOf(b.key)*7,level:b.level,harvestT:ht?(now-ht)/1000:0};
   });
   return {...sp,blooms};
 }
@@ -237,7 +239,35 @@ function hitBloom(g,x,y){
   }
   return null;
 }
-function notice(text){status.textContent=text;if(window.Explore)Explore.note(text)}
+// Boot welcome hold: restore() shows a welcome-back notice, but the boot season
+// notice (line ~881) fires right after and would clobber it — and with an 8 h
+// save the offline growth can push a Space past the seasons reveal stage, so the
+// season notice only appears on exactly the long-absence boots we care about.
+// Hold the welcome for a few seconds of game time, queueing the last notice to
+// show once the hold expires (nothing is dropped, season notices are not
+// suppressed permanently).
+const WELCOME_HOLD_MS=4000;
+let noticeHoldUntil=0, noticeQueued=null;
+function notice(text){
+  if(noticeHoldUntil&&Date.now()<noticeHoldUntil){noticeQueued=text;return}
+  status.textContent=text;if(window.Explore)Explore.note(text);
+}
+function holdNotice(text,ms=WELCOME_HOLD_MS){
+  noticeHoldUntil=Date.now()+ms;noticeQueued=null;
+  status.textContent=text;if(window.Explore)Explore.note(text);
+}
+function flushNoticeHold(now){
+  if(!noticeHoldUntil||now<noticeHoldUntil)return;
+  noticeHoldUntil=0;const q=noticeQueued;noticeQueued=null;if(q)notice(q);
+}
+// Human-readable absence for the welcome notice; '' for a save made just now.
+function awayLabel(ms){
+  if(!(ms>=60000))return '';
+  const h=ms/3600000;
+  if(h<1)return `${Math.round(ms/60000)} min`;
+  if(h<48)return `${Math.round(h)} h`;
+  return `${Math.round(h/24)} d`;
+}
 const tickerEl=document.getElementById('ticker');
 function tick(text){if(!tickerEl.prepend)return;const d=document.createElement('div');d.textContent=text;tickerEl.prepend(d);while(tickerEl.children.length>3)tickerEl.lastChild.remove();setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),600)},6000)}
 let dimAt=-1e9;
@@ -248,12 +278,20 @@ function ambientDim(){const e=(performance.now()-dimAt)/1000;if(e<1)return .3;if
 layers.ui.canvas.addEventListener('pointerdown',e=>{
   sessionActions++;
   const rect=layers.ui.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
-  const g=hitSpace(x,y);if(!g)return;
+  const g=hitSpace(x,y);if(!g){soilClick(x,y);return}
   const sp=spaceOf(g.id),bloom=hitBloom(g,x,y);
   if(bloom&&bloom.mature){harvest(sp,bloom);return}
   if(bloom){notice(`${Succession.BLOOMS[bloom.key].name} · ${Math.floor(bloom.growth*100)}% grown · nothing withers here`)}
   if(window.Explore)Explore.open({spaceId:g.id,from:{x:g.x,y:g.y,r:g.r}});
 });
+function soilClick(x,y){
+  let near=null,bd=Infinity;
+  for(const g of layout){const d=Math.hypot(x-g.x,y-g.y)-g.r;if(d<bd){near=g;bd=d}}
+  if(!near)return;
+  soilHint.x=x;soilHint.y=y;soilHint.gx=near.x;soilHint.gy=near.y;soilHint.gr=near.r;soilHint.age=0;
+  const now=performance.now();
+  if(now-soilNoticeAt>=SOIL_NOTICE_MS){soilNoticeAt=now;notice('nothing grows on bare soil · tend a Space')}
+}
 layers.ui.canvas.addEventListener('pointermove',e=>{
   const rect=layers.ui.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
   const g=hitSpace(x,y);
@@ -344,8 +382,8 @@ function restore(){
     idleAll(awayGrowthMs(awayMs),now);accruePool(awayMs);anchor=now;ecoLast=now;
     fauna=S.fauna.map(f=>({species:f.species,x:f.x,y:f.y,seed:f.seed,state:'rest',stateT:1+Math.random()*2,tx:f.x,ty:f.y,facing:1,speed:14+Math.random()*10,actT:0}));
     pests=savedPests.map(p=>({type:p.type,space:p.space,layer:PEST_LAYERS.some(l=>l[0]===p.layer)?p.layer:'moss',seed:Number.isFinite(p.seed)?p.seed:Math.random(),x:-20,y:-20,facing:1,state:'crawl',trail:p.type==='NOISE'?[]:null,hostType:'MOSS'}));
-    if(migrated)notice(`welcome back · ${migrated.migrated} plants found their layer across three Spaces · ${migrated.lost} lost`);
-    else notice('welcome back · your spaces kept growing');
+    if(migrated)holdNotice(`welcome back · ${migrated.migrated} plants found their layer across three Spaces · ${migrated.lost} lost`);
+    else{const away=awayLabel(awayMs);holdNotice(away?`welcome back · your spaces kept growing for ${away}`:'welcome back · your spaces kept growing')}
   }catch(error){console.warn('[hatzfarm] save could not be read',error);notice('save could not be read · a fresh garden is ready')}
 }
 function tend(sp,g,x,y,quiet){
@@ -645,6 +683,7 @@ function faunaArrive(f){
 // ---------- update ----------
 function update(dt,now){
   animationTime+=dt;
+  flushNoticeHold(now);
   const bonusMs=poolDrain(now);
   if(bonusMs>0)idleAll(bonusMs,now);
   ecoAccum+=dt;faunaAccum+=dt;pestAccum+=dt;visitorAccum+=dt;scoreAccum+=dt;
@@ -658,6 +697,7 @@ function update(dt,now){
   flares.forEach(f=>{f.age+=dt});flares=flares.filter(f=>f.age<1.5);
   fxRings.forEach(r=>{r.age+=dt});fxRings=fxRings.filter(r=>r.age<r.duration);
   tendPulses.forEach(r=>{r.age+=dt});tendPulses=tendPulses.filter(r=>r.age<r.duration);
+  if(soilHint.age<soilHint.duration)soilHint.age+=dt;
   toasts.forEach(t=>{t.age+=dt});toasts=toasts.filter(t=>t.age<1.2);
   if(hover&&now-hoverCardAt>250){hoverCardAt=now;uiDirty=true}
   if(TUNING)renderTuning();
@@ -675,10 +715,13 @@ function drawSoil(){
   }
   c.restore();
 }
+const frameViews=[];
 function drawSpaces(now,dusk,lod){
   const c=layers.plants.ctx;c.clearRect(0,0,W,H);
-  for(const sp of S.spaces){
-    const g=geomFor(sp.id),v=renderView(sp,now);
+  frameViews.length=0;for(const sp of S.spaces)frameViews.push(renderView(sp,now));
+  SpaceRender.gate(frameViews); // 12-plant live-draw gate (PLAN §8)
+  for(let si=0;si<S.spaces.length;si++){
+    const sp=S.spaces[si],g=geomFor(sp.id),v=frameViews[si];
     SpaceRender.drawSpace(c,{space:v,x:g.x,y:g.y,r:g.r,t:animationTime,dusk:dusk.night,seed:sp.id,lod:lod==='active'?'full':lod==='idle'?'corner':'background'});
     // Synergies are per Space (perSpace[i].activeSynergies) and the aura is clipped to that circle — nothing leaks between Spaces.
     const syn=activeSynergies(sp.id);
@@ -703,6 +746,12 @@ function drawFx(dusk,lod){
   c.globalCompositeOperation='source-over';c.globalAlpha=dusk.alpha;c.fillStyle=dusk.color;c.fillRect(0,0,W,H);c.globalAlpha=1;
   // Tend pulse: the green ring that is the one verb (PLAN §2b interaction model).
   for(const p of tendPulses){const t=clamp(p.age/p.duration);c.save();circle(c,p.x,p.y,p.r);c.clip();c.strokeStyle='#a8e4c9';c.globalAlpha=(1-t)*.6;c.lineWidth=2+t*3;circle(c,p.x,p.y,p.r*t);c.stroke();c.restore()}
+  if(soilHint.age<soilHint.duration){
+    const h=soilHint,t=clamp(h.age/h.duration);
+    c.strokeStyle='#a8e4c9';c.lineWidth=1.5;
+    for(let i=0;i<3;i++){const k=t-i*.15;if(k<=0||k>=1)continue;c.globalAlpha=(1-k)*.6;circle(c,h.x,h.y,4+k*36);c.stroke()}
+    c.strokeStyle='#d9a23a';c.lineWidth=3;c.globalAlpha=(1-t)*(.5+.5*Math.sin(t*TAU*2.5));circle(c,h.gx,h.gy,h.gr);c.stroke();c.globalAlpha=1;
+  }
   c.globalCompositeOperation='lighter';
   if(glow)for(const f of flares)Flora.harvestFlare(c,{type:f.type,x:f.x,y:f.y,t:f.age,seed:f.seed});
   for(const r of fxRings){const t=clamp(r.age/r.duration);c.strokeStyle=r.color;c.globalAlpha=(1-t)*.7;c.lineWidth=r.big?2:1;circle(c,r.x,r.y,4+t*(r.big?90:22));c.stroke()}
@@ -821,7 +870,44 @@ function startWatchdog(){
   watchdog=setInterval(()=>{const p=performance.now(),gap=p-lastFrame;if(lastFrame&&gap>2000)frame(Math.min(1,gap/1000),Date.now())},1000);
 }
 // Debug / harness hook (read-only snapshot + the save for smoke tests).
-window.__sg={state:()=>S,score:()=>scoreBreakdown,layout:()=>layout,pests:()=>pests,visitors:()=>visitors,refreshScore,spawnVisitor,spawnPestCluster,ecoTick:()=>ecoTick(Date.now()),save,tend:(id)=>tend(spaceOf(id),geomFor(id),layout[id].x,layout[id].y)};
+// advance(ms, dt) steps the game manually on a fixed dt (DEVLOOP phase 0):
+// loops frame(dt, virtualNow), advancing the virtual clock by dt each step when
+// the determinism shim (window.__det) is present, and pins LOD to one tier so
+// rendering is deterministic. stateHash() returns a stable hash of save-relevant
+// state (tokens, per-Space stage/nurture/blooms, pests, fauna positions rounded).
+function __sgAdvance(ms, dt = 1/30){
+  const det = window.__det;
+  const steps = Math.max(0, Math.round(ms / (dt * 1000)));
+  const realLOD = window.LOD;
+  if (realLOD) window.LOD = Object.assign({}, realLOD, { tier: () => 'active', caps: () => realLOD.TIERS.active });
+  try {
+    for (let i = 0; i < steps; i++) {
+      const now = det ? det.tick(dt * 1000) : Date.now();
+      frame(dt, now);
+    }
+  } finally {
+    if (realLOD) window.LOD = realLOD;
+  }
+  return steps;
+}
+function __sgStateHash(){
+  const r3 = v => Math.round(v * 1000) / 1000;
+  const snap = {
+    tokens: S.tokens,
+    spaces: S.spaces.map(sp => ({
+      stage: Succession.stageOf(sp),
+      nurture: r3(sp.nurture),
+      blooms: (sp.blooms || []).map(b => ({ k: b.key, m: b.mature ? 1 : 0, g: r3(b.growth || 0), l: b.level | 0, h: b.harvests | 0 })),
+    })),
+    pests: pests.map(p => ({ t: p.type, s: p.space, l: p.layer, x: Math.round(p.x), y: Math.round(p.y) })),
+    fauna: fauna.map(f => ({ s: f.species, x: Math.round(f.x), y: Math.round(f.y) })),
+  };
+  const s = JSON.stringify(snap);
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16);
+}
+window.__sg={state:()=>S,score:()=>scoreBreakdown,layout:()=>layout,pests:()=>pests,visitors:()=>visitors,refreshScore,spawnVisitor,spawnPestCluster,ecoTick:()=>ecoTick(Date.now()),save,tend:(id)=>tend(spaceOf(id),geomFor(id),layout[id].x,layout[id].y),advance:__sgAdvance,stateHash:__sgStateHash};
 // M8c: garden map overlay + share card (read-only over state).
 if(window.SHARE)SHARE.attach({getState:()=>S,getScore:()=>scoreBreakdown,mapButton:document.getElementById('mapBtn'),overlay:document.getElementById('shareOverlay')});
 // M9: close-up explore view. Tend/harvest route through the same functions as the garden clicks.

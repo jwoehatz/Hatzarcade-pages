@@ -322,6 +322,16 @@
     ctx.restore();
     if (n.stage === 4) harvestFlare(ctx, { type: n.type, x: o.x, y: (o.y || 0) + g.cy * scale, t: o.harvestT || 0, seed: o.seed, scale });
   }
+  /** Cached-only draw for plants past the 12-plant live-draw gate: stamps the
+    * pre-rendered glow + base halves at (x,y), no sway, no overlays. Positional
+    * args and a per-seed params memo keep it allocation-free once warm. */
+  const stampJ = new Map();
+  function stampPlant(ctx, type, stage, seed, lineage, x, y, scale) {
+    let ty = type; if (!COLORS[ty]) { ty = String(type || 'PROMPT').toUpperCase(); if (ALIAS[ty]) ty = ALIAS[ty]; if (!COLORS[ty]) return; } else if (ALIAS[ty]) ty = ALIAS[ty];
+    const st = clamp(stage | 0, 0, 4), li = clamp(lineage | 0, 0, 3), sd = seed === undefined ? 1 : seed; let j = stampJ.get(sd); if (!j) { j = plantParams(sd); stampJ.set(sd, j); }
+    const canvas = getCache(ty, st, j.variant, li).canvas, k = (scale === undefined ? 1 : scale) * j.scale;
+    ctx.save(); ctx.translate(x || 0, y || 0); ctx.scale(k, k); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(canvas, 0, 0, W * DPR, H * DPR, -W / 2, -137, W, H); ctx.restore(); ctx.drawImage(canvas, 0, H * DPR, W * DPR, H * DPR, -W / 2, -137, W, H); ctx.restore();
+  }
   /** VINE climbing strand: live bezier root->canopy in WORLD space (drawn before the
     * overlays translate, so coordinates are the caller's canvas space). Leaf pairs are
     * stamped along the curve; a growth pulse climbs root->canopy every climbPeriod s.
@@ -420,7 +430,7 @@
     * (default violet); alpha 0..1; bend signed curve lift (default 35).
     */
   function drawThread(ctx, o, to, t, color) { if (to) o = { from: o, to, t, color }; const a = o.from, b = o.to, u = ((o.t || 0) % 1 + 1) % 1, bend = o.bend === undefined ? 35 : o.bend, cx = (a.x + b.x) / 2, cy = Math.min(a.y, b.y) - bend; ctx.save(); ctx.globalAlpha *= o.alpha === undefined ? 1 : o.alpha; ctx.strokeStyle = rgba(o.color || '#b9b0ff', .32); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(cx, cy, b.x, b.y); ctx.stroke(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 9; i++) { const v = u - i * .015; if (v < 0) continue; const x = (1 - v) ** 2 * a.x + 2 * (1 - v) * v * cx + v * v * b.x, y = (1 - v) ** 2 * a.y + 2 * (1 - v) * v * cy + v * v * b.y; ctx.fillStyle = rgba(o.color || '#b9b0ff', (1 - i / 9) * .9); ctx.beginPath(); ctx.arc(x, y, i ? 1 : 2, 0, TAU); ctx.fill(); } ctx.restore(); }
-  global.Flora = Object.freeze({ TYPES, STAGES, STAGE_NAMES: Object.freeze(STAGE_NAMES.slice()), LINEAGES, ALIAS, FLOWERS: Object.freeze(FLOWERS.slice()), STRUCTURAL: Object.freeze(STRUCTURAL.slice()), plantParams, drawPlant, drawFauna, harvestFlare, drawThread, burst, spawnSpark: burst, drawBurst, warm, cacheStats: () => ({ built: caches.size, total: 15 * 5 * 3 * 4, pending: pending.size }) });
+  global.Flora = Object.freeze({ TYPES, STAGES, STAGE_NAMES: Object.freeze(STAGE_NAMES.slice()), LINEAGES, ALIAS, FLOWERS: Object.freeze(FLOWERS.slice()), STRUCTURAL: Object.freeze(STRUCTURAL.slice()), plantParams, drawPlant, stampPlant, drawFauna, harvestFlare, drawThread, burst, spawnSpark: burst, drawBurst, warm, cacheStats: () => ({ built: caches.size, total: 15 * 5 * 3 * 4, pending: pending.size }) });
 })(typeof window === 'undefined' ? globalThis : window);
 
 
