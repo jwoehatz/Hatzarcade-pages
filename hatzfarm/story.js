@@ -736,7 +736,7 @@
   'use strict';
   const TAU = Math.PI * 2;
   const MEMO_MIN = 20, MEMO_SPAN = 6;  // seconds between memos
-  const DWELL = 28, WALK = 4, TEND_EVERY = 8, STROLL_EVERY = 5, STROLL_SPEED = 14;
+  const DWELL = 18, WALK = 4, TEND_EVERY = 8, STROLL_EVERY = 5, STROLL_SPEED = 14;
   const CSS = ''
     + '.gBadge{margin:7px 0 0 6px;background:#16141b;color:#d9a23a;border:1px solid #302638;border-left:2px solid #d9a23a;padding:4px 10px;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;cursor:pointer;pointer-events:auto}'
     + '.gBadge[hidden]{display:none}.gBadge:hover{color:#ecebf3}'
@@ -773,7 +773,11 @@
     { at: 5, name: 'friend', every: 5 },
     { at: 9, name: 'old hand', every: 4 },
   ]);
-  const VERBS = ['deadheading', 'watering', 'turning compost in'];
+  const VERBS = [
+    ['deadheading', 'watering the beds in', 'cutting a bouquet in', 'checking for aphids in'],
+    ['pruning', 'mulching under the canopy in', 'picking windfalls in', 'staking saplings in'],
+    ['turning compost in', 'misting the specimens in', 'repotting in', 'sweeping the paths in']];
+  const VERB_EVERY = 6;
   const JOURNAL_CAP = 40;
   const CATALOG = Object.freeze([
     { space: 2, keys: ['GROUNDING', 'REFUTE'],
@@ -877,6 +881,7 @@
     return g && isFinite(g.x) && isFinite(g.y) && isFinite(g.r) ? { x: g.x + Math.cos(ang) * g.r * 0.85, y: g.y + Math.sin(ang) * g.r * 0.85 } : null;
   }
 
+  let tickErr = false;
   function tick(dt) {
     try {
       dt = clamp(num(dt, 0), 0, 2);
@@ -911,7 +916,7 @@
       }
       if (!memo && !cardOpen) { acc += dt; if (acc >= nextGap) postMemo(); }
       dockAcc += dt; if (dockAcc >= 0.25) { dockAcc = 0; paintDock(); }
-    } catch (e) { /* the walker is cosmetic: never throw into the frame */ }
+    } catch (e) { if (!tickErr) { tickErr = true; try { console.warn('[gardner] tick failed', e); } catch (_) {} } } // the walker is cosmetic: never throw into the frame
   }
 
   function pick() {
@@ -1078,7 +1083,7 @@
     const hot = !!memo && !cardOpen;
     dock.root.classList.toggle('gHot', hot);
     dock.tag.textContent = 'THE GARDNER \u00b7 ' + '\u273f'.repeat(tierIdx() + 1) + ' ' + t.name.toUpperCase();
-    dock.now.textContent = memo ? 'has a memo for you' : w.phase === 'walk' ? 'walking to ' + spaceName(w.to) : VERBS[w.at % 3] + ' ' + spaceName(w.at);
+    dock.now.textContent = memo ? 'has a memo for you' : w.phase === 'walk' ? 'walking to ' + spaceName(w.to) : (VERBS[w.at % 3][(Math.floor(w.t / VERB_EVERY) + w.at) % 4]) + ' ' + spaceName(w.at);
     dock.read.hidden = !memo;
     dock.jb.textContent = '[J] JOURNAL ' + journal.length;
     if (memo) dock.tease.textContent = '\u201c' + spaceName(memo.entry.space) + ' could use ' + listNames(memo.entry.keys) + '.\u201d';
