@@ -706,9 +706,13 @@
  * Standalone module. Sets ONE frozen global: `Gardner`.
  *   <script src="gardner.js"></script>   (after lore.js)
  * Works in the browser and in node (`vm` / `require`), same pattern as lore.js.
- * SESSION-ONLY: no save fields, no restore changes, no localStorage. Accepting a
+ * PERSISTENCE: no localStorage of its own. The host saves serialise() as the
+ * additive `gardner` save field and hands it back via restore(o). Accepting a
  * proposal goes through the game's own bloom path (hooks.openBloom), and nothing
  * is ever applied without the player pressing Accept.
+ * UI: a dock (bottom-right) shows his activity, tend ring and favor tier; G reads
+ * a waiting memo, J opens the journal. Accepted proposals raise favor, and each
+ * tier shortens his tend interval (TIERS).
  *
  * PUBLIC API (frozen global `Gardner`):
  *   attach({getState, geomFor, tend, notice, host, mapButton, hooks}) -> void
@@ -724,6 +728,8 @@
  *   isCardOpen() -> boolean
  *   warpTo(id) -> boolean     moves the walker to a Space (harness / debug).
  *   state() -> {at, phase, memo, cardOpen}   read-only snapshot.
+ *   serialise() -> {v, favor, journal[{i,s}], memo}   restore(o) -> boolean
+ *   openJournal() / closeJournal() / isJournalOpen()   setActive(bool) shows/hides the dock.
  *   CATALOG -> frozen proposal templates; each pairs 1-2 abilities with a justification.
  */
 (function (global) {
@@ -743,7 +749,32 @@
     + '.gMeta{font:400 13px/1.6 Georgia,serif;font-style:italic;color:#d9a23a;margin:0}'
     + '.gRow{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}'
     + '.gBtn{background:none;border:1px solid #302638;color:#9a97ab;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;padding:5px 12px;border-radius:3px;cursor:pointer}'
-    + '.gBtn:hover{color:#ecebf3;border-color:#d9a23a}.gBtn.gGo{color:#d9a23a;border-color:#d9a23a}';
+    + '.gBtn:hover{color:#ecebf3;border-color:#d9a23a}.gBtn.gGo{color:#d9a23a;border-color:#d9a23a}'
+    + '.gDock{position:absolute;right:14px;bottom:34px;z-index:15;display:flex;gap:12px;align-items:center;background:#16141bf5;border:1px solid #302638;border-left:3px solid #d9a23a;border-radius:8px;padding:10px 14px 10px 10px;min-width:300px;max-width:min(380px,90vw);pointer-events:auto;cursor:pointer;transition:transform .3s,border-color .3s,box-shadow .3s;font-family:Georgia,serif}'
+    + '.gDock[hidden]{display:none}.gDock.gHot{transform:translateY(-12px);border-color:#d9a23a;box-shadow:0 0 0 2px #d9a23a55,0 0 22px #d9a23a44;animation:gPulse 1.4s ease-in-out infinite}'
+    + '@keyframes gPulse{50%{box-shadow:0 0 0 5px #d9a23a22,0 0 30px #d9a23a66}}'
+    + '.gPort{position:relative;flex:0 0 64px;height:64px}.gPort canvas{position:absolute;inset:0;width:64px;height:64px;pointer-events:none}'
+    + '.gTxt{display:flex;flex-direction:column;gap:3px;min-width:0}'
+    + '.gTag{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;color:#9a97ab}'
+    + '.gNow{font:16px Georgia,serif;color:#f0e6d7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.gKeys{display:flex;gap:6px;margin-top:3px}.gKeys button{background:none;border:1px solid #302638;color:#9a97ab;font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.12em;padding:3px 8px;border-radius:3px;cursor:pointer}'
+    + '.gKeys button:hover{color:#ecebf3;border-color:#d9a23a}.gKeys .gRead{color:#d9a23a;border-color:#d9a23a}.gKeys .gRead[hidden]{display:none}'
+    + '.gTease{position:absolute;right:0;bottom:calc(100% + 12px);background:#f0e6d7;color:#3d2f1f;font:italic 14px/1.4 Georgia,serif;padding:9px 13px;border-radius:8px;max-width:340px;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s}'
+    + '.gTease:after{content:"";position:absolute;left:34px;bottom:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#f0e6d7}'
+    + '.gDock.gHot .gTease{opacity:1;transform:none}'
+    + '.gJour{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:10px}'
+    + '.gJour li{border-left:2px solid #302638;padding:4px 0 4px 10px}.gJour .gJT{font:15px Georgia,serif;color:#f0e6d7}'
+    + '.gJour .gJS{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.15em;margin-left:8px}'
+    + '.gJour .gJM{font:italic 13px/1.5 Georgia,serif;color:#9a97ab;margin-top:2px}'
+    + '@media(max-height:420px),(max-width:560px){.gDock{min-width:0;padding:6px 8px;bottom:26px;right:8px}.gPort{flex-basis:40px;height:40px}.gPort canvas{width:40px;height:40px}.gNow{font-size:12px}.gTease{display:none}}';
+  const TIERS = Object.freeze([
+    { at: 0, name: 'stranger', every: 8 },
+    { at: 2, name: 'neighbor', every: 6 },
+    { at: 5, name: 'friend', every: 5 },
+    { at: 9, name: 'old hand', every: 4 },
+  ]);
+  const VERBS = ['deadheading', 'watering', 'turning compost in'];
+  const JOURNAL_CAP = 40;
   const CATALOG = Object.freeze([
     { space: 2, keys: ['GROUNDING', 'REFUTE'],
       why: 'Rootgrip anchors answers to their sources and Thornguard tries to break them. Together the Food Forest\'s answers hold up under a second look: Rootgrip gives its neighbors some pest resistance, and Thornguard gives the beds a reason to be checked before they are trusted.',
@@ -816,9 +847,21 @@
   const safe = (fn, ...a) => { try { return typeof fn === 'function' ? fn(...a) : undefined; } catch (e) { return undefined; } };
 
   let cfg = { getState: () => null, geomFor: () => null, tend: () => {}, notice: () => {}, host: null, mapButton: null, hooks: {} };
-  let rng = Math.random;
+  let rng = Math.random, dockAcc = 0, clock = 0;
   let walker = null, memo = null, nextGap = MEMO_MIN, acc = 0, deck = [], lastIdx = -1;
   let badge = null, card = null, cardOpen = false, styled = false, keyBound = false;
+  // Persistent bits (serialise/restore): favor = accepted proposals; journal = every memo and what became of it.
+  let favor = 0, journal = [], dock = null, jourCard = null, jourOpen = false, active = true;
+  const tier = () => { let t = TIERS[0]; for (const x of TIERS) if (favor >= x.at) t = x; return t; };
+  const tierIdx = () => TIERS.indexOf(tier());
+  function logMemo(idx, status) {
+    if (!(idx >= 0)) return;
+    const last = journal[journal.length - 1];
+    if (last && last.i === idx && last.s === 'waiting') last.s = status;
+    else journal.push({ i: idx, s: status });
+    if (journal.length > JOURNAL_CAP) journal.splice(0, journal.length - JOURNAL_CAP);
+    paintDock();
+  }
 
   function place(id) {
     const g = safe(cfg.geomFor, id);
@@ -837,6 +880,7 @@
   function tick(dt) {
     try {
       dt = clamp(num(dt, 0), 0, 2);
+      clock += dt;
       const w = ensureWalker();
       w.t += dt;
       if (w.phase === 'dwell') {
@@ -858,7 +902,7 @@
           } else w.stroll = null;
         }
         w.tendAcc += dt;
-        if (w.tendAcc >= TEND_EVERY) { w.tendAcc = 0; safe(cfg.tend, w.at); }
+        if (w.tendAcc >= tier().every) { w.tendAcc = 0; safe(cfg.tend, w.at); }
         if (w.t >= DWELL) { w.phase = 'walk'; w.t = 0; w.stroll = null; w.to = (w.at + 1) % 3; w.from = { x: w.x, y: w.y }; w.dest = place(w.to); }
       } else {
         const f = clamp(w.t / WALK, 0, 1), a = w.from, b = w.dest;
@@ -866,6 +910,7 @@
         if (f >= 1) { w.at = w.to; w.phase = 'dwell'; w.t = 0; w.tendAcc = 0; w.strollAcc = 0; w.stroll = null; }
       }
       if (!memo && !cardOpen) { acc += dt; if (acc >= nextGap) postMemo(); }
+      dockAcc += dt; if (dockAcc >= 0.25) { dockAcc = 0; paintDock(); }
     } catch (e) { /* the walker is cosmetic: never throw into the frame */ }
   }
 
@@ -883,8 +928,9 @@
       if (memo) return false;
       memo = { entry: pick() };
       acc = 0; nextGap = MEMO_MIN + rng() * MEMO_SPAN;
+      logMemo(lastIdx, 'waiting');
       if (badge) { badge.textContent = 'MEMO \u25cf'; badge.hidden = false; }
-      safe(cfg.notice, 'the gardner left a memo');
+      safe(cfg.notice, 'the gardner has a memo for you · press G to read');
       return true;
     } catch (e) { return false; }
   }
@@ -950,6 +996,7 @@
   function closeCard() {
     cardOpen = false;
     if (card) card.root.hidden = true;
+    paintDock();
   }
 
   function openMemo() {
@@ -962,6 +1009,7 @@
   function dismissMemo() {
     try {
       if (!memo) return false;
+      logMemo(CATALOG.indexOf(memo.entry), 'next season');
       memo = null; closeCard();
       if (badge) badge.hidden = true;
       safe(cfg.notice, 'the gardner nods and waits for the next season');
@@ -979,16 +1027,136 @@
       const opened = e.keys.filter((k, i) => results[i] && results[i].ok);
       if (!opened.length) {
         const reason = results.find(r => r && r.reason === 'poor') ? 'poor' : 'notReady';
-        if (results.every(r => r && r.reason === 'exists')) { memo = null; closeCard(); if (badge) badge.hidden = true; safe(cfg.notice, 'the gardner smiles · ' + spaceName(sid) + ' is already growing that'); return false; }
+        if (results.every(r => r && r.reason === 'exists')) { logMemo(CATALOG.indexOf(e), 'already growing'); memo = null; closeCard(); if (badge) badge.hidden = true; safe(cfg.notice, 'the gardner smiles · ' + spaceName(sid) + ' is already growing that'); return false; }
         safe(cfg.notice, reason === 'poor' ? 'the gardner will wait · not enough tokens yet' : 'the soil isn\'t ready for that yet');
         if (card) card.note.textContent = reason === 'poor' ? 'not enough tokens yet · the memo waits' : 'the soil isn\'t ready for that yet · the memo waits';
         return false;
       }
+      const before = tierIdx();
+      favor++; logMemo(CATALOG.indexOf(e), 'took root');
       memo = null; closeCard(); if (badge) badge.hidden = true;
       safe(cfg.notice, 'the gardner\'s proposal took root · ' + listNames(opened) + ' in ' + spaceName(sid));
+      if (tierIdx() > before) safe(cfg.notice, 'the gardner is now your ' + tier().name + ' · he tends every ' + tier().every + 's');
+      safe(cfg.changed);
       return true;
     } catch (err) { return false; }
   }
+
+  function reopen(idx) {
+    if (memo || !CATALOG[idx]) return false;
+    memo = { entry: CATALOG[idx] }; lastIdx = idx;
+    logMemo(idx, 'waiting'); closeJournal();
+    return fillCard(memo);
+  }
+
+  // The dock: portrait (live mini Gardner + tend ring), what he is doing now, favor tier, READ and JOURNAL.
+  function buildDock() {
+    const d = doc(), host = cfg.host;
+    if (dock || !d || !d.createElement || !host || !host.appendChild) return;
+    injectStyle();
+    const root = el('div', 'gDock'); root.id = 'gardnerDock'; root.hidden = true;
+    root.setAttribute('role', 'button'); root.setAttribute('aria-label', 'the gardner');
+    const port = el('div', 'gPort'), cv = d.createElement('canvas'); cv.width = 128; cv.height = 128; port.appendChild(cv);
+    const txt = el('div', 'gTxt'), tag = el('div', 'gTag', ''), now = el('div', 'gNow', ''), keys = el('div', 'gKeys');
+    const read = el('button', 'gRead', '[G] READ'), jb = el('button', '', '[J] JOURNAL');
+    read.type = jb.type = 'button'; read.hidden = true;
+    read.addEventListener('click', e => { e.stopPropagation(); openMemo(); });
+    jb.addEventListener('click', e => { e.stopPropagation(); openJournal(); });
+    root.addEventListener('click', () => { if (memo) openMemo(); else openJournal(); });
+    keys.append(read, jb); txt.append(tag, now, keys);
+    const tease = el('div', 'gTease', '');
+    root.append(tease, port, txt);
+    host.appendChild(root);
+    dock = { root, cv, ctx: cv.getContext && cv.getContext('2d'), tag, now, read, jb, tease };
+  }
+
+  function paintDock() {
+    if (!dock) return;
+    const w = ensureWalker(), t = tier();
+    dock.root.hidden = !active;
+    if (!active) return;
+    const hot = !!memo && !cardOpen;
+    dock.root.classList.toggle('gHot', hot);
+    dock.tag.textContent = 'THE GARDNER \u00b7 ' + '\u273f'.repeat(tierIdx() + 1) + ' ' + t.name.toUpperCase();
+    dock.now.textContent = memo ? 'has a memo for you' : w.phase === 'walk' ? 'walking to ' + spaceName(w.to) : VERBS[w.at % 3] + ' ' + spaceName(w.at);
+    dock.read.hidden = !memo;
+    dock.jb.textContent = '[J] JOURNAL ' + journal.length;
+    if (memo) dock.tease.textContent = '\u201c' + spaceName(memo.entry.space) + ' could use ' + listNames(memo.entry.keys) + '.\u201d';
+    const c = dock.ctx;
+    if (c) {
+      c.clearRect(0, 0, 128, 128);
+      c.fillStyle = '#22202a'; c.beginPath(); c.arc(64, 64, 54, 0, TAU); c.fill();
+      const p = w.phase === 'dwell' ? clamp(w.tendAcc / t.every, 0, 1) : 0;
+      c.strokeStyle = '#d9a23a'; c.lineWidth = 7; c.lineCap = 'round';
+      c.beginPath(); c.arc(64, 64, 58, -Math.PI / 2, -Math.PI / 2 + TAU * p); c.stroke();
+      c.save(); c.beginPath(); c.arc(64, 64, 52, 0, TAU); c.clip();
+      const keep = { x: w.x, y: w.y, facing: w.facing }; w.x = 64; w.y = 104; w.facing = 1;
+      draw(c, { t: clock, lod: 'active', scale: 4.2 });
+      w.x = keep.x; w.y = keep.y; w.facing = keep.facing;
+      c.restore();
+    }
+  }
+
+  function buildJournal() {
+    if (jourCard) return jourCard;
+    const d = doc(); if (!d || !d.createElement) return null;
+    injectStyle();
+    const target = cfg.host && cfg.host.appendChild ? cfg.host : d.body;
+    const root = el('div', 'gCard'); root.id = 'gardnerJournal'; root.hidden = true;
+    root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'the gardner\'s journal');
+    const box = el('div', 'gBox'), list = el('ul', 'gJour'), close = el('button', 'gBtn', 'close');
+    close.type = 'button'; close.addEventListener('click', e => { e.stopPropagation(); closeJournal(); });
+    root.addEventListener('click', e => { if (e.target === root) closeJournal(); });
+    const head = el('div', 'gEye', ''), row = el('div', 'gRow'); row.appendChild(close);
+    box.append(head, el('h2', 'gTitle', 'The Gardner\'s Journal'), list, row);
+    root.appendChild(box); target.appendChild(root);
+    jourCard = { root, list, head };
+    return jourCard;
+  }
+
+  function openJournal() {
+    try {
+      const j = buildJournal(); if (!j) return false;
+      closeCard();
+      const seen = new Set(journal.map(x => x.i)).size;
+      j.head.textContent = 'memos \u00b7 ' + seen + ' of ' + CATALOG.length + ' found \u00b7 favor ' + favor + ' (' + tier().name + ')';
+      j.list.textContent = '';
+      if (!journal.length) j.list.appendChild(el('li', '', 'No memos yet. He writes one every half minute or so.'));
+      const COL = { 'took root': '#7fb36a', 'next season': '#d65ad6', 'waiting': '#d9a23a', 'already growing': '#9a97ab' };
+      for (let k = journal.length - 1; k >= 0; k--) {
+        const x = journal[k], e = CATALOG[x.i]; if (!e) continue;
+        const li = el('li'), t = el('div', 'gJT', listNames(e.keys) + ' \u00b7 ' + spaceName(e.space));
+        const s = el('span', 'gJS', x.s.toUpperCase()); s.style.color = COL[x.s] || '#9a97ab'; t.appendChild(s);
+        li.append(t, el('div', 'gJM', e.metaphor));
+        if (x.s === 'next season' && !memo) {
+          const b = el('button', 'gBtn gGo', '\u21ba re-open'); b.type = 'button';
+          b.addEventListener('click', ev => { ev.stopPropagation(); reopen(x.i); });
+          li.appendChild(b);
+        }
+        j.list.appendChild(li);
+      }
+      j.root.hidden = false; jourOpen = true;
+      return true;
+    } catch (e) { return false; }
+  }
+  function closeJournal() { jourOpen = false; if (jourCard) jourCard.root.hidden = true; }
+
+  function serialise() {
+    return { v: 1, favor, journal: journal.map(x => ({ i: x.i, s: x.s })), memo: memo ? CATALOG.indexOf(memo.entry) : -1 };
+  }
+  function restore(o) {
+    try {
+      if (!o || typeof o !== 'object') return false;
+      favor = Math.max(0, num(o.favor, 0) | 0);
+      journal = (Array.isArray(o.journal) ? o.journal : []).filter(x => x && Number.isInteger(x.i) && CATALOG[x.i] && typeof x.s === 'string').slice(-JOURNAL_CAP).map(x => ({ i: x.i, s: x.s }));
+      memo = Number.isInteger(o.memo) && CATALOG[o.memo] ? { entry: CATALOG[o.memo] } : null;
+      if (memo) lastIdx = o.memo;
+      if (badge) badge.hidden = !memo;
+      paintDock();
+      return true;
+    } catch (e) { return false; }
+  }
+  function setActive(on) { active = !!on; paintDock(); }
 
   function buildBadge() {
     const d = doc(), anchor = cfg.mapButton;
@@ -1007,20 +1175,24 @@
 
   function onKey(e) {
     try {
-      if (!cardOpen || !e) return;
-      if (e.key === 'Escape') closeCard();
+      if (!e) return;
+      if (e.key === 'Escape') { if (cardOpen) closeCard(); if (jourOpen) closeJournal(); return; }
+      const tg = e.target && e.target.tagName;
+      if (!active || e.ctrlKey || e.metaKey || e.altKey || tg === 'INPUT' || tg === 'TEXTAREA') return;
+      if ((e.key === 'g' || e.key === 'G') && memo && !cardOpen) { closeJournal(); openMemo(); }
+      else if (e.key === 'j' || e.key === 'J') { if (jourOpen) closeJournal(); else openJournal(); }
     } catch (err) { /* never throw from the overlay */ }
   }
 
   function attach(o) {
     try {
       const c = o && typeof o === 'object' ? o : {};
-      for (const k of ['getState', 'geomFor', 'tend', 'notice']) if (typeof c[k] === 'function') cfg[k] = c[k];
+      for (const k of ['getState', 'geomFor', 'tend', 'notice', 'changed']) if (typeof c[k] === 'function') cfg[k] = c[k];
       if (c.host && typeof c.host.appendChild === 'function') cfg.host = c.host;
       if (c.mapButton && typeof c.mapButton.addEventListener === 'function') cfg.mapButton = c.mapButton;
       if (c.hooks && typeof c.hooks === 'object') cfg.hooks = c.hooks;
       if (typeof c.random === 'function') rng = c.random;
-      buildBadge();
+      buildDock(); if (!dock) buildBadge(); paintDock();
       const d = doc();
       if (d && !keyBound && d.addEventListener) { d.addEventListener('keydown', onKey); keyBound = true; }
       if (!walker) { ensureWalker(); const p = place(0); if (p) { walker.x = p.x; walker.y = p.y; } }
@@ -1034,10 +1206,16 @@
       if (opt.lod === 'background') return;
       const w = ensureWalker();
       if (!w.x && !w.y) { const p = place(0); if (p) { w.x = p.x; w.y = p.y; } }
-      const t = num(opt.t, 0), s = 1.6, bob = Math.sin(t * 2.2) * 1.6, x = w.x, y = w.y - 26 + bob;
+      const t = num(opt.t, 0), s = num(opt.scale, 2.2), bob = Math.sin(t * 2.2) * 1.6, x = w.x, y = w.y - 26 + bob;
       const full = opt.lod !== 'idle', G = '#5a7a4e', GOLD = '#d9a23a', CREAM = '#f0e6d7', DARK = '#3d2f1f', DENIM = '#4a5a6e';
       const step = Math.sin(t * 2.2), tilt = 0.25 + Math.sin(t * 0.9) * 0.2;
       c.save();
+      if (opt.scale == null && full) {
+        // in-world presence: gold ground ring, and watering drops while he dwells
+        c.strokeStyle = memo ? 'rgba(217,162,58,' + (0.55 + 0.35 * Math.sin(t * 4)) + ')' : 'rgba(217,162,58,0.4)';
+        c.lineWidth = 2; c.beginPath(); c.ellipse(w.x, w.y + 9, 22, 5, 0, 0, TAU); c.stroke();
+        if (w.phase === 'dwell') for (let k = 0; k < 6; k++) { const ph = (t * 1.3 + k / 6) % 1; c.fillStyle = 'rgba(140,190,230,' + (1 - ph) * 0.8 + ')'; c.beginPath(); c.arc(x + w.facing * (24 + ph * 14), y + 4 + ph * ph * 26, 1.6, 0, TAU); c.fill(); }
+      }
       c.translate(x, y); c.scale(w.facing * s, s);
       c.rotate(0.05 + step * 0.015);
       // boots + legs
@@ -1101,12 +1279,14 @@
 
   function state() {
     const w = ensureWalker();
-    return { at: w.at, phase: w.phase, memo: !!memo, cardOpen };
+    return { at: w.at, phase: w.phase, memo: !!memo, cardOpen, favor, tier: tier().name, journal: journal.length };
   }
 
   const Gardner = Object.freeze({
     attach, tick, draw, postMemo, hasMemo: () => !!memo, openMemo, dismissMemo,
-    isCardOpen: () => cardOpen, warpTo, state, CATALOG,
+    isCardOpen: () => cardOpen, warpTo, state, CATALOG, TIERS,
+    openJournal, closeJournal, isJournalOpen: () => jourOpen, serialise, restore, setActive,
+    favor: () => favor, journal: () => journal.map(x => ({ ...x })),
   });
 
   global.Gardner = Gardner;
