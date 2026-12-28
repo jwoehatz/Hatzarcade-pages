@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riftkeepers: The Ledger</title>
+<style>
+  :root {
+    --bg: #0c1014; --panel: #161e22; --line: #2a3a40; --ink: #e0e6e0;
+    --dim: #8a9aa0; --gold: #c8b06a; --green: #7ac87a; --red: #c87a5a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #app { display: flex; flex-direction: column; height: 100%; max-width: 1000px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 8px 12px;
+    border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; letter-spacing: .06em; color: var(--gold); }
+  header .sub { color: var(--dim); font-size: 11px; }
+  #board { display: block; width: 100%; height: auto; background: #12181c; }
+  #hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px 12px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .stat .k { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+  .stat .v { font-size: 18px; font-weight: 700; }
+  .stat .v.gold { color: var(--gold); }
+  .stat .v.green { color: var(--green); }
+  .stat .v.red { color: var(--red); }
+  #actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+  button { font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 5px;
+    border: 1px solid var(--line); background: #1e282c; color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--gold); }
+  button:disabled { opacity: .38; cursor: default; }
+  button.primary { background: #2a3a30; border-color: #4a7a5a; }
+  #log { flex: 1; overflow-y: auto; padding: 0 12px 12px; color: var(--dim); font-size: 11px; }
+  #log div { padding: 1px 0; }
+  #log .hi { color: var(--ink); }
+  #hand { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; }
+  .card { flex: 0 0 auto; width: 96px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 5px; padding: 5px; font-size: 10px; cursor: pointer; }
+  .card:hover { border-color: var(--gold); }
+  .card .nm { font-weight: 700; font-size: 10px; }
+  .card .ty { color: var(--dim); font-size: 9px; }
+  .card .cost { color: var(--gold); font-weight: 700; }
+  .card.dis { opacity: .4; cursor: default; }
+  #banner { position: fixed; inset: 0; display: none; place-items: center;
+    background: rgba(8,12,16,.9); text-align: center; }
+  #banner.on { display: grid; }
+  #banner h2 { color: var(--gold); font-size: 28px; margin: 0 0 8px; }
+  #banner p { color: var(--ink); margin: 4px 0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>RIFTKEEPERS</h1>
+    <span class="sub">The Ledger — one season, 18 turns</span>
+  </header>
+  <canvas id="board" width="960" height="560"></canvas>
+  <div id="hud">
+    <div class="stat"><div class="k">Turn</div><div class="v" id="s-turn">1</div></div>
+    <div class="stat"><div class="k">Potential</div><div class="v gold" id="s-pot">0</div></div>
+    <div class="stat"><div class="k">TAP</div><div class="v" id="s-tap">3</div></div>
+    <div class="stat"><div class="k">Ledger</div><div class="v green" id="s-ledger">0</div></div>
+  </div>
+  <div id="actions"></div>
+  <div id="hand"></div>
+  <div id="log"></div>
+</div>
+<div id="banner"><div><h2 id="b-title">JURASSIC</h2><p id="b-score"></p><p id="b-end"></p>
+  <button class="primary" id="b-again">Play again</button></div></div>
+
+<script type="module">
+import { createCampaign, act, step, runTurn, ledger, snapshot, potentialSupply, forecast, pipIndex, SEASON_TURNS, BOUNDARY_TURN, PAR } from './sim.js';
+import { BY_ID, TERRANES, TAXA, TRACES, PLAYER_SUBEVENTS, CLADES, POP_MAX, livePip } from './cards.js';
+import { saveCampaign, loadCampaign } from './save.js';
+import { buildScene, makeScene, draw, VIEW_W, VIEW_H } from './render.js';
+
+const SAVE_KEY = 'riftkeepers-tj/v1';
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const scene = makeScene();
+const el = id => document.getElementById(id);
+
+let g = loadOrNew();
+let dirty = true;
+
+function loadOrNew() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) { const r = loadCampaign(raw); if (r.ok) return r.sim; }
+  } catch (e) { /* storage unavailable: play unsaved */ }
+  return createCampaign('riftkeepers-tj');
+}
+
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, saveCampaign(g)); } catch (e) { /* ignore */ }
+}
+
+// The rAF loop services a dirty flag only: steady state is 0 allocations, 0 draw calls.
+function frame() {
+  if (dirty) { buildScene(g, scene); draw(ctx, scene); dirty = false; }
+  requestAnimationFrame(frame);
+}
+
+function logLine(text, hi) {
+  const d = document.createElement('div');
+  if (hi) d.className = 'hi';
+  d.textContent = text;
+  el('log').prepend(d);
+  while (el('log').childElementCount > 60) el('log').lastChild.remove();
+}
+
+function doAct(name, arg) {
+  if (act(g, name, arg)) { dirty = true; persist(); render(); }
+}
+
+function doStep() {
+  const before = g.turn;
+  step(g);
+  if (g.turn !== before) logLine('— turn ' + g.turn + ' —', true);
+  dirty = true; persist(); render();
+}
+
+function render() {
+  el('s-turn').textContent = g.turn + '/' + SEASON_TURNS;
+  el('s-pot').textContent = g.potential + ' / ' + potentialSupply(g);
+  el('s-tap').textContent = g.tap;
+  const l = ledger(g);
+  el('s-ledger').textContent = l.score + ' (par ' + PAR + ')';
+  el('s-ledger').className = 'v ' + (l.score >= PAR ? 'green' : 'red');
+
+  // Actions
+  const acts = el('actions');
+  acts.textContent = '';
+  const add = (label, fn, dis, cls) => {
+    const b = document.createElement('button');
+    b.textContent = label; b.disabled = !!dis;
+    if (cls) b.className = cls;
+    b.onclick = fn; acts.appendChild(b);
+  };
+  if (g.ended) {
+    add('Season over', () => {}, true);
+  } else if (g.phase === 'RIFT') {
+    add('Rift — reveal encounter', doStep, false, 'primary');
+  } else if (g.phase === 'GEOMANCER') {
+    const next = TERRANES[g.terranes.length];
+    if (next && !g.terranePlayed) add('Play ' + next.name, () => doAct('playTerrane', next.id), false, 'primary');
+    add('End Geomancer', doStep, false, 'primary');
+  } else if (g.phase === 'STRESS') {
+    add('Let it fail (free)', () => { doAct('letFail'); doStep(); }, !!g.response);
+    add('Resolve stress', doStep, !g.response, 'primary');
+  } else if (g.phase === 'UPKEEP') {
+    add('Upkeep', doStep, false, 'primary');
+  }
+
+  // Hand
+  const hand = el('hand');
+  hand.textContent = '';
+  for (const item of g.hand) {
+    const card = BY_ID[item.cardId];
+    const d = document.createElement('div');
+    d.className = 'card';
+    const affordable = (card.cost || 0) <= g.potential;
+    const playable = g.phase === 'GEOMANCER' && affordable;
+    if (!playable) d.className += ' dis';
+    d.innerHTML = '<div class="nm">' + card.name + '</div><div class="ty">' + card.type +
+      '</div><div class="cost">' + (card.cost || 0) + '</div>';
+    if (playable) d.onclick = () => {
+      if (card.type === 'taxon') doAct('deploy', card.id);
+      else if (card.type === 'subevent') doAct('cast', card.id);
+      else if (card.type === 'trace') doAct('attachTrace', card.id);
+    };
+    hand.appendChild(d);
+  }
+
+  // Banner
+  if (g.ended) {
+    el('banner').className = 'on';
+    el('b-score').textContent = 'Ledger ' + l.score + ' vs par ' + PAR;
+    el('b-end').textContent = g.ending === 'beat' ? 'You beat par.' : g.ending === 'match' ? 'You matched par.' : 'You undershot par.';
+  } else el('banner').className = '';
+}
+
+el('b-again').onclick = () => {
+  g = createCampaign('riftkeepers-tj-' + Date.now());
+  el('log').textContent = '';
+  dirty = true; persist(); render();
+};
+
+// Test/automation handle (R10e). Read-only reads plus the same act/step the UI uses.
+window.__GAME__ = {
+  get sim() { return g; },
+  snapshot: () => snapshot(g),
+  scene: () => buildScene(g, makeScene()),
+  ledger: () => ledger(g),
+  act: (name, arg) => { const ok = act(g, name, arg); dirty = true; persist(); render(); return ok; },
+  step: () => { doStep(); return g.phase; },
+  runTurn: () => { runTurn(g); dirty = true; persist(); render(); },
+  save: () => saveCampaign(g),
+  load: (s) => { const r = loadCampaign(s); if (r.ok) { g = r.sim; dirty = true; render(); } return r.ok; },
+  newGame: (seed) => { g = createCampaign(seed || 'riftkeepers-tj'); dirty = true; persist(); render(); },
+  forecast: () => forecast(g),
+  pip: () => pipIndex(g.turn),
+};
+
+render();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

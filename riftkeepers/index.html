@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Riftkeepers</title>
+<style>
+:root{color-scheme:dark;--bg:#16110f;--panel:#211a16;--ink:#ece3d6;--dim:#b3a493;--gold:#ffcf6b;--warn:#c45c2a;--paper:#efe4cf;--line:#3d3029}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+h1{font:600 16px/1 Georgia,serif;margin:0;margin-right:auto}
+button{background:#2a221c;color:var(--ink);border:1px solid #5a4636;padding:4px 10px;border-radius:4px;cursor:pointer;font:inherit}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#tap{width:100px;accent-color:var(--gold)}
+button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+.dim{opacity:.72}
+#tap.empty{outline:2px dashed var(--warn);outline-offset:2px}
+#tap-value.empty{color:var(--warn);font-weight:bold}
+main{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:12px;padding:12px;align-items:start}
+canvas{width:100%;height:auto;display:block;background:#1a1410;border:1px solid var(--line);cursor:crosshair;touch-action:none}
+aside{background:var(--paper);color:#2a1f18;border-radius:6px;padding:6px 10px;height:360px;overflow:hidden}
+aside h2{font:600 14px/14px Georgia,serif;margin:0 0 4px}
+#older{margin:0 0 2px;font:11px/13px ui-monospace,monospace;min-height:13px;color:#5a4636}
+#ledger{list-style:none;margin:0;padding:0;font:11px/13px ui-monospace,monospace}
+#ledger li{display:flex;gap:6px;align-items:center;height:13px;line-height:13px;margin:0;white-space:nowrap}
+.swatch{width:10px;height:10px;border:1px solid #2a1f18;flex:0 0 auto;display:inline-block}
+#hud{padding:0 14px 14px;color:var(--dim);font-size:14px}
+#hud b{color:var(--ink);border:1px solid transparent;padding:1px 5px;border-radius:3px}
+#hud b.high-slip{color:var(--gold);border-color:var(--warn)}
+#tide{display:inline-flex;align-items:center;gap:2px;height:24px;padding:0 4px;border:1px solid var(--line);border-radius:3px}
+#tide i{display:block;width:5px;height:12px;background:var(--gold);opacity:.8}
+#tide i:first-child{outline:1px solid var(--ink);opacity:1}
+#event-card{grid-column:1;grid-row:2;background:var(--panel);border:1px solid var(--warn);border-radius:6px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#event-card[hidden]{display:none}
+#event-card:focus{outline:2px solid var(--gold);outline-offset:2px}
+#event-card.pulse{animation:pulse .9s ease-out 1;animation-iteration-count:1}
+@keyframes pulse{from{box-shadow:0 0 0 6px rgba(255,207,107,.6)}to{box-shadow:0 0 0 0 rgba(255,207,107,0)}}
+#event-card h2{font:600 15px/1 Georgia,serif;margin:0;width:100%}
+#event{color:var(--dim);margin-left:auto}
+#armcard{grid-column:1;grid-row:2;background:var(--panel);border:1px solid var(--gold);border-radius:6px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#armcard[hidden]{display:none}
+#armcard:focus{outline:2px solid var(--gold);outline-offset:2px}
+#armcard h2{font:600 15px/1 Georgia,serif;margin:0;width:100%}
+#armcard p{margin:0;width:100%;color:var(--dim);font-size:13px}
+#armcard span{color:var(--dim);margin-left:auto}
+aside{grid-column:2;grid-row:1}
+#gauges{grid-column:2;grid-row:2;display:grid;grid-template-columns:auto 1fr auto;gap:2px 6px;font-size:13px;align-items:center}
+#gauges meter{width:100%}
+#gauges small{opacity:.7;font-size:11px}
+#litho{list-style:none;margin:0 0 4px;padding:0;display:flex;flex-wrap:wrap;gap:2px 8px;font:10px/12px ui-monospace,monospace}
+#litho li{display:flex;gap:3px;align-items:center}
+@media(prefers-reduced-motion:reduce){#event-card.pulse{animation:none}}
+@media(max-width:860px){main{grid-template-columns:1fr}#event-card,#armcard,aside,#gauges{grid-column:1;grid-row:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Riftkeepers</h1>
+  <span>Slip</span>
+  <button type="button" data-slip="0" aria-pressed="true">0</button>
+  <button type="button" data-slip="1" aria-pressed="false">1</button>
+  <button type="button" data-slip="2" aria-pressed="false">2</button>
+  <button type="button" data-slip="3" aria-pressed="false">3</button>
+  <label>TAP <meter id="tap" min="0" max="6" value="3">3/6</meter> <span id="tap-value">3/6</span></label>
+  <button type="button" id="sever" aria-pressed="false">Corridors</button>
+  <button type="button" id="play">Pause</button>
+  <button type="button" id="step">Step</button>
+  <span id="tide" role="img" aria-label="orbital tide, next 8 turns"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  <button type="button" id="pace">pace: normal</button>
+  <button type="button" id="carry">Carry to Act II</button>
+</header>
+<main>
+  <canvas id="section" width="640" height="360" role="img" aria-label="Hartford live cross-section"></canvas>
+  <section id="event-card" tabindex="-1" aria-labelledby="event-title" hidden>
+    <h2 id="event-title">Dike rising</h2>
+    <button type="button" id="deflect">Deflect (D · 3)</button>
+    <button type="button" id="dam">Dam (M · 2)</button>
+    <button type="button" id="accept">Accept (A · 0)</button>
+    <button type="button" id="vent" hidden>Vent (V · 0)</button>
+    <button type="button" id="cap" hidden>Cap (C · 2)</button>
+    <button type="button" id="weather" hidden>Weather (W · 3)</button>
+    <button type="button" id="beat">Beat →</button>
+    <button type="button" id="back" disabled>Back</button>
+    <span id="event" role="status"></span>
+  </section>
+  <section id="armcard" tabindex="-1" aria-labelledby="arm-title" hidden>
+    <h2 id="arm-title">Extension shifts east</h2>
+    <p>The Hartford arm can keep the strain, or let it go east. The choice holds for all of Act II.</p>
+    <button type="button" id="hold">Hold the arm</button>
+    <button type="button" id="letgo">Let it fail</button>
+    <span id="arm-status" role="status"></span>
+  </section>
+  <aside aria-label="Fossil ledger">
+    <h2>Fossil ledger</h2>
+    <ul id="litho" aria-label="rock legend">
+      <li><span class="swatch" style="background:#2f3a40"></span>black shale</li>
+      <li><span class="swatch" style="background:#5f6e66"></span>grey mudstone</li>
+      <li><span class="swatch" style="background:#a2563c"></span>red mudstone</li>
+      <li><span class="swatch" style="background:#d8bf7a"></span>sandstone</li>
+      <li><span class="swatch" style="background:#3b2f33"></span>basalt</li>
+    </ul>
+    <p id="older"></p>
+    <ol id="ledger"></ol>
+  </aside>
+  <section id="gauges" aria-label="extinction gauges">
+    <span>CO₂ <small>ppm</small></span><meter id="g-co2" min="0" max="100" low="30" high="45" optimum="0" value="20" title="1 unit = 100 ppm; Schaller 2011; ±40%"></meter><span id="v-co2">2,000</span>
+    <span>SO₂ <small>Gt</small></span><meter id="g-so2" min="0" max="100" low="40" high="70" optimum="0" value="0" title="1 unit ≈ 1 Gt sulfate this cycle; Kent 2024"></meter><span id="v-so2">0</span>
+    <span>Hg <small>% peak</small></span><meter id="g-hg" min="0" max="100" low="40" high="70" optimum="0" value="0" title="100 = Muller Canyon ETE peak; Thibodeau 2016"></meter><span id="v-hg">0</span>
+    <span>habitat <small>%</small></span><meter id="g-habitat" min="0" max="100" low="40" high="70" optimum="100" value="100" title="floor 25 (~70–80% loss); capped at 60 while Hg > 10"></meter><span id="v-habitat">100</span>
+  </section>
+</main>
+<div id="hud"></div>
+<script type="module">
+import { createWorld, step, act, carryForward, snapshot, scrubBack, holdCost } from './sim.js';
+import { buildScene, draw, hitSlip, VIEW_W, VIEW_H } from './render.js';
+
+const canvas = document.getElementById('section');
+const ctx = canvas.getContext('2d');
+const ledgerEl = document.getElementById('ledger');
+const olderEl = document.getElementById('older');
+const hud = document.getElementById('hud');
+const playBtn = document.getElementById('play');
+const paceBtn = document.getElementById('pace');
+const severBtn = document.getElementById('sever');
+const slipBtns = document.querySelectorAll('[data-slip]');
+const tapBar = document.getElementById('tap');
+const tapValue = document.getElementById('tap-value');
+const eventStatus = document.getElementById('event');
+const stepBtn = document.getElementById('step');
+const backBtn = document.getElementById('back');
+const choiceNames = ['deflect', 'dam', 'accept'];
+const choiceCosts = [3, 2, 0];
+const choiceBtns = choiceNames.map(name => document.getElementById(name));
+for (let i = 0; i < choiceBtns.length; i++) choiceBtns[i].addEventListener('click', () => {
+  act(sim, choiceNames[i]); paint();
+});
+const pulseNames = ['vent', 'cap', 'weather'];
+const pulseCosts = [0, 2, 3];
+const pulseBtns = pulseNames.map(name => document.getElementById(name));
+for (let i = 0; i < pulseBtns.length; i++) pulseBtns[i].addEventListener('click', () => {
+  act(sim, pulseNames[i]); paint();
+});
+function livePulseIndex() {
+  if (!sim.camp) return -1;
+  for (let i = 0; i < sim.pulses.length; i++) if (sim.pulses[i].phase === 'warning') return i;
+  return -1;
+}
+backBtn.addEventListener('click', () => { scrubBack(sim); paint(); });
+const card = document.getElementById('event-card');
+const titleEl = document.getElementById('event-title');
+const armCard = document.getElementById('armcard');
+const holdBtn = document.getElementById('hold');
+const letgoBtn = document.getElementById('letgo');
+const armStatus = document.getElementById('arm-status');
+const carryBtn = document.getElementById('carry');
+const beatBtn = document.getElementById('beat');
+beatBtn.addEventListener('click', () => { step(sim); paint(); });
+const tideBars = document.querySelectorAll('#tide i');
+const GAUGE_IDS = ['co2', 'so2', 'hg', 'habitat'];
+const gaugeEls = GAUGE_IDS.map(id => [document.getElementById('g-' + id), document.getElementById('v-' + id)]);
+const gaugeLast = [-1, -1, -1, -1];
+const ppm = new Intl.NumberFormat('en-US');
+let cardFocusedFor = '';
+let returnFocus = null;
+let tideKey = '';
+
+let sim = createWorld('hartford-greybox');
+let playing = true;
+let acc = 0;
+const PACES = [
+  { label: 'slow', frames: 90 },
+  { label: 'normal', frames: 45 },
+  { label: 'fast', frames: 15 },
+];
+let paceIndex = 1;
+let lastScene = null;
+let dragging = false;
+let dragMoved = false;
+let ledgerKey = '';
+
+function setSlip(n) {
+  act(sim, 'slip', n);
+  for (const b of slipBtns) b.setAttribute('aria-pressed', String(Number(b.dataset.slip) === sim.slip));
+}
+
+function setPlaying(next) {
+  playing = next;
+  playBtn.textContent = playing ? 'Pause' : 'Play';
+}
+
+function canvasPoint(ev) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (ev.clientX - r.left) * canvas.width / r.width,
+    y: (ev.clientY - r.top) * canvas.height / r.height,
+  };
+}
+
+function inHitRect(x, y, hr) {
+  return x >= hr.x && x <= hr.x + hr.w && y >= hr.y && y <= hr.y + hr.h;
+}
+
+playBtn.addEventListener('click', () => setPlaying(!playing));
+document.getElementById('step').addEventListener('click', () => { step(sim); paint(); });
+paceBtn.addEventListener('click', () => {
+  paceIndex = (paceIndex + 1) % PACES.length;
+  paceBtn.textContent = 'pace: ' + PACES[paceIndex].label;
+});
+for (const b of slipBtns) b.addEventListener('click', () => { setSlip(Number(b.dataset.slip)); paint(); });
+severBtn.addEventListener('click', () => {
+  if (sim.corridors === 1) act(sim, 'sever'); else act(sim, 'connect');
+  severBtn.setAttribute('aria-pressed', String(sim.corridors === 0));
+  severBtn.textContent = sim.corridors === 1 ? 'Corridors' : 'Severed';
+  paint();
+});
+function doCarry(choice) {
+  sim = carryForward(sim, choice);
+  armCard.hidden = true;
+  setSlip(sim.slip);
+  severBtn.setAttribute('aria-pressed', String(sim.corridors === 0));
+  severBtn.textContent = sim.corridors === 1 ? 'Corridors' : 'Severed';
+  ledgerKey = '';
+  paint();
+}
+
+carryBtn.addEventListener('click', () => {
+  // The arm is permanent for the act: no second carry, no re-roll.
+  if (sim.act === 2) return;
+  if (sim.rifting === true) { armCard.hidden = false; paintArmCard(); return; }
+  doCarry(undefined);
+});
+
+holdBtn.addEventListener('click', () => { if (!holdBtn.disabled) doCarry('hold'); });
+letgoBtn.addEventListener('click', () => doCarry('fail'));
+
+let armFocused = false;
+function paintArmCard() {
+  if (armCard.hidden) { armFocused = false; return; }
+  const cost = holdCost(sim);
+  holdBtn.textContent = 'Hold the arm (' + cost + ' TAP)';
+  holdBtn.disabled = sim.tap < cost;
+  armStatus.textContent = 'slip worked ' + sim.slipSum + ' · TAP ' + sim.tap + '/' + 6 +
+    (holdBtn.disabled ? ' · not enough TAP to hold' : '');
+  // Focus once on open, like the event card, so it never fights the event card.
+  if (!armFocused) {
+    armFocused = true;
+    holdBtn.focus({ preventScroll: true });
+  }
+}
+
+canvas.addEventListener('pointerdown', (ev) => {
+  const pt = canvasPoint(ev);
+  const scene = lastScene || buildScene(sim);
+  if (inHitRect(pt.x, pt.y, scene.fault.handle.hitRect)) {
+    dragging = true;
+    dragMoved = false;
+    if (canvas.setPointerCapture) canvas.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  }
+});
+canvas.addEventListener('pointermove', (ev) => {
+  if (!dragging) return;
+  dragMoved = true;
+  const pt = canvasPoint(ev);
+  const scene = lastScene || buildScene(sim);
+  const clampedY = pt.y < 70 ? 70 : pt.y > 160 ? 160 : pt.y;
+  const s = hitSlip(scene.fault.x, clampedY, scene);
+  if (s !== null && s !== sim.slip) {
+    setSlip(s);
+    paint();
+  }
+});
+function endDrag(ev) {
+  if (!dragging) return;
+  dragging = false;
+  paint();
+  if (canvas.releasePointerCapture && canvas.hasPointerCapture && canvas.hasPointerCapture(ev.pointerId)) {
+    canvas.releasePointerCapture(ev.pointerId);
+  }
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+canvas.addEventListener('click', (ev) => {
+  if (dragMoved) { dragMoved = false; return; }
+  const pt = canvasPoint(ev);
+  const scene = lastScene || buildScene(sim);
+  if (inHitRect(pt.x, pt.y, scene.fault.handle.hitRect)) {
+    setSlip((sim.slip + 1) % 4);
+    paint();
+    return;
+  }
+  const s = hitSlip(pt.x, pt.y, scene);
+  if (s !== null) {
+    setSlip(s);
+    paint();
+  }
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
+  const key = ev.key.toLowerCase();
+  const choice = key === 'd' ? 0 : key === 'm' ? 1 : key === 'a' ? 2 : -1;
+  if (choice >= 0 && !choiceBtns[choice].hidden && !choiceBtns[choice].disabled) { act(sim, choiceNames[choice]); paint(); }
+  const pc = key === 'v' ? 0 : key === 'c' ? 1 : key === 'w' ? 2 : -1;
+  if (pc >= 0 && !pulseBtns[pc].hidden && !pulseBtns[pc].disabled) { act(sim, pulseNames[pc]); paint(); }
+  if (key === 'arrowright') { ev.preventDefault(); step(sim); paint(); }
+  if (key === 'arrowleft') { ev.preventDefault(); scrubBack(sim); paint(); }
+  if (ev.key === 'Escape' && document.activeElement && card.contains(document.activeElement)) { canvas.tabIndex = -1; canvas.focus({ preventScroll: true }); }
+  if (ev.key === 'Escape' && document.activeElement && armCard.contains(document.activeElement)) { canvas.tabIndex = -1; canvas.focus({ preventScroll: true }); }
+  if (ev.key === ' ' && (ev.target === document.body || ev.target === card || ev.target === armCard)) { ev.preventDefault(); setPlaying(!playing); }
+  if (ev.key >= '0' && ev.key <= '3') { setSlip(Number(ev.key)); paint(); }
+});
+
+function paintLedger(scene) {
+  const topCycle = scene.ledger.count > 0 ? scene.ledger.rows[0].cycle : -1;
+  const topBarren = scene.ledger.count > 0 && scene.ledger.rows[0].barren ? 1 : 0;
+  const nextKey = scene.act + ':' + scene.ledger.count + ':' + scene.ledger.older + ':' + topCycle + ':' + topBarren;
+  if (nextKey === ledgerKey) return;
+  ledgerKey = nextKey;
+  olderEl.textContent = scene.ledger.older ? scene.ledger.older + ' older bands' : '';
+  ledgerEl.replaceChildren();
+  for (let i = 0; i < scene.ledger.count; i++) {
+    const row = scene.ledger.rows[i];
+    const li = document.createElement('li');
+    const sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.background = row.rock;
+    const tag = row.barren ? ' · barren' : '';
+    li.append(sw, document.createTextNode('c' + row.cycle + ' · ' + row.litho + tag));
+    ledgerEl.append(li);
+  }
+}
+
+function paintCard(e, pi) {
+  const live = !!(e && e.phase !== 'done') || pi >= 0;
+  if (!live) {
+    if (!card.hidden) {
+      const had = card.contains(document.activeElement) || document.activeElement === canvas;
+      card.hidden = true;
+      card.classList.remove('pulse');
+      if (had || document.activeElement === document.body) {
+        const t = returnFocus && returnFocus.isConnected && !returnFocus.disabled && returnFocus !== document.body ? returnFocus : playBtn;
+        t.focus({ preventScroll: true });
+      }
+      returnFocus = null;
+    }
+    return;
+  }
+  card.hidden = false;
+  const p = pi >= 0 ? sim.pulses[pi] : null;
+  for (const b of choiceBtns) b.hidden = !!p;
+  for (const b of pulseBtns) b.hidden = !p;
+  beatBtn.hidden = backBtn.hidden = !!p;
+  if (p) {
+    titleEl.textContent = 'CAMP pulse';
+    eventStatus.textContent = 'pulse ' + (pi + 1) + ' · warning ' + p.warning + '/2' + (p.choice ? ' · ' + p.choice : '');
+  } else titleEl.textContent = e.phase === 'warning' ? 'Dike rising' : e.phase === 'slow' ? 'Slow time' : e.phase === 'eruption' ? 'Eruption' : sim.sourced ? 'Winter cluster' : 'Volcanic winter';
+  const key = p ? sim.act + ':p' + pi : sim.act + ':' + (sim.cycle - e.warning - e.winter);
+  if (cardFocusedFor !== key && !dragging) {
+    cardFocusedFor = key;
+    if (!returnFocus) returnFocus = document.activeElement;
+    card.classList.remove('pulse'); void card.offsetWidth; card.classList.add('pulse');
+    card.focus({ preventScroll: true });
+    const r = card.getBoundingClientRect();
+    if (r.bottom > innerHeight || r.top < 0) card.scrollIntoView({ block: 'nearest' });
+  } else if (document.activeElement && card.contains(document.activeElement) && document.activeElement.disabled) {
+    card.focus({ preventScroll: true });
+  } else if (document.activeElement === document.body) {
+    card.focus({ preventScroll: true });
+  }
+}
+
+function paint() {
+  const scene = buildScene(sim);
+  lastScene = scene;
+  tapBar.value = scene.tap.value;
+  tapBar.className = scene.tap.dim ? 'empty' : '';
+  tapValue.className = scene.tap.dim ? 'empty' : '';
+  tapValue.textContent = scene.tap.dim ? '0/6 empty' : scene.tap.value + '/6';
+  const e = sim.event;
+  const choosing = e && (e.phase === 'warning' || e.phase === 'slow') && e.choice === null;
+  for (let i = 0; i < choiceBtns.length; i++) choiceBtns[i].disabled = !choosing || sim.tap < choiceCosts[i];
+  backBtn.disabled = !e || (e.phase !== 'slow' && e.phase !== 'eruption') || !e.log.length;
+  stepBtn.textContent = e && (e.phase === 'slow' || e.phase === 'eruption') ? 'Beat →' : 'Step';
+  eventStatus.textContent = e ? e.phase + (e.choice ? ' · ' + e.choice : '') + (e.phase === 'slow' ? ' · ' + e.beat + '/6' : '') + (e.phase === 'winter' ? ' · winter ' + (e.winter + 1) + '/' + (sim.sourced ? 2 : 3) : '') : '';
+  beatBtn.disabled = !e || (e.phase !== 'slow' && e.phase !== 'eruption');
+  const pi = livePulseIndex();
+  const pp = pi >= 0 ? sim.pulses[pi] : null;
+  for (let i = 0; i < pulseBtns.length; i++) pulseBtns[i].disabled = !pp || pp.choice !== null || sim.tap < pulseCosts[i];
+  paintCard(e, pi);
+  // Slice 7a: the arm is permanent for the act, and a failed arm caps slip at 1.
+  carryBtn.hidden = sim.act === 2;
+  carryBtn.disabled = sim.act === 2;
+  const cap = sim.arm === 'failed' ? 1 : 3;
+  for (const b of slipBtns) b.disabled = Number(b.dataset.slip) > cap;
+  paintArmCard();
+  for (let i = 0; i < 4; i++) {
+    const v = sim.gauges[GAUGE_IDS[i]];
+    if (v === gaugeLast[i]) continue;
+    gaugeLast[i] = v;
+    gaugeEls[i][0].value = v; gaugeEls[i][1].textContent = i === 0 ? ppm.format(v * 100) : String(v);
+  }
+  const tk = scene.act + ':' + scene.cycle;
+  if (tk !== tideKey) {
+    tideKey = tk;
+    for (let i = 0; i < 8; i++) tideBars[i].style.height = (12 + scene.tide.k[i]) + 'px';
+  }
+  draw(ctx, scene);
+  paintLedger(scene);
+  const pops = [];
+  for (let i = 0; i < sim.taxa.length; i++) pops.push(sim.taxa[i].id + ' ' + sim.taxa[i].pop);
+  const settleCls = scene.settlements.stressed ? ' class="high-slip"' : '';
+  hud.innerHTML = '<b' + settleCls + '>settlements ' + sim.settlements + '</b> · depth ' + sim.depth + ' · ' + pops.join(' · ');
+  hud.className = scene.settlements.dim ? 'dim' : '';
+}
+
+function frame() {
+  if (playing && (!sim.event || (sim.event.phase !== 'slow' && sim.event.phase !== 'eruption'))) {
+    acc += 1;
+    if (acc >= PACES[paceIndex].frames) { step(sim); acc = 0; paint(); }
+  }
+  requestAnimationFrame(frame);
+}
+
+window.__GAME__ = {
+  get sim() { return sim; },
+  snapshot: () => snapshot(sim),
+  scene: () => buildScene(sim),
+  step: () => { step(sim); paint(); },
+  slip: (n) => { setSlip(n); paint(); },
+  gauges: () => ({ ...sim.gauges }),
+  pulses: () => snapshot(sim.pulses),
+  pause: () => setPlaying(false),
+  play: () => setPlaying(true),
+  carry: (choice) => { doCarry(choice); },
+  armCard: () => ({ hidden: armCard.hidden, hold: holdBtn.textContent, holdDisabled: holdBtn.disabled, status: armStatus.textContent }),
+};
+setSlip(0);
+paint();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
