@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seasons Below — Grotto Full</title>
+<style>
+:root{color-scheme:dark;font-family:Georgia,serif;background:#101e20;color:#e9e8d2}body{max-width:1250px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:20px}h1{font-weight:normal;margin:8px 0;color:#e7c786}a{color:#a6d9cb}button,select{font:inherit;padding:10px 14px;border:1px solid #67877e;border-radius:5px;background:#233a38;color:inherit;cursor:pointer}button:hover{background:#36564d}button:disabled{opacity:.4;cursor:default}main{display:grid;grid-template-columns:1.3fr 1fr;gap:24px}canvas{width:100%;background:#162427;border-radius:10px}section{margin:18px 0}.cards{display:flex;flex-wrap:wrap;gap:10px}.card{flex:1 1 120px;padding:16px;border:1px solid #718e79;border-radius:9px;background:#1b302d}.card h3{margin:0 0 10px;color:#e7c786}.card p{font:14px/1.5 system-ui}.card button{margin:3px;padding:7px}.muted{color:#aec0b5;font:14px/1.6 system-ui}#status{font:16px system-ui;color:#d7e6b7}#forecast{border-left:3px solid #cead6f;padding:12px;line-height:1.6}#history{max-height:250px;overflow:auto;font:14px/1.6 system-ui}#error{color:#ffbd9a}@media(max-width:800px){main{grid-template-columns:1fr}body{padding:12px}header{flex-wrap:wrap}}
+</style>
+<header><div><a href="../index.html">← Grotto sandbox (Lite)</a><h1>Seasons Below</h1><p class="muted">A field notebook in eight rounds. Nothing here is a failure.</p></div><button id="new">New campaign</button></header>
+<p id="error" role="alert"></p><p id="status" aria-live="polite"></p>
+<main><div><canvas id="cutaway" width="560" height="605" aria-label="Living grotto cutaway"></canvas><section><h2>Field log</h2><div id="history"></div></section></div>
+<div><p class="muted">Draft nine cards to join your three starters. Each round: draw to four, spend three energy, then let sixty world beats unfold. Cards queue changes; time moves only at End round.</p><section><h2>Commissions this season</h2><ul id="commissions" aria-live="polite"></ul><p id="stamps" class="muted"></p></section><div id="controls"></div><p id="forecast"></p><section><h2>Queued for End round</h2><ol id="queue" aria-live="polite"></ol></section><div id="hand" class="cards"></div><section><h2>Anchors</h2><div id="anchors" class="muted"></div></section><p id="piles" class="muted"></p></div></main>
+<script type="module" src="./ui.js"></script>
+</html>
