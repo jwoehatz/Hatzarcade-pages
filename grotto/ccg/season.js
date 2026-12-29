@@ -1,5 +1,5 @@
 import { createWorld, act, step, save } from '../sim.js';
-import { BY_ID } from './cards.js';
+import { BY_ID, effectSummary } from './cards.js';
 import { initDeck, offer, instance, shuffle, draw } from './deck.js';
 import { forkCampaign, saveCampaign } from './save.js';
 import { evidence, drawCommissions, closeSeason } from './campaign.js';
@@ -106,6 +106,26 @@ export function swap(g, offerIndex, removeId) {
   record(g, 'swap', { offerIndex, removeId });
   g.collection[index] = instance(g, g.offer[offerIndex]); g.season++; startSeason(g); return true;
 }
+// What the cave looks like one beat after the queued effects land. Pure: forks the
+// campaign, applies the queue, steps once, and returns the scene plus a plain-language
+// list of what changed. Costs ~0.16 ms, so the UI can call it on every render.
+//
+// This is the answer to "playing a card should have an in-the-moment graphic
+// representation": the cutaway is redrawn from this scene, so the picture moves the
+// moment you play, not sixty beats later.
+export function preview(g) {
+  if (g.phase !== 'CHOOSE') return null;
+  const copy = forkCampaign(g);
+  for (const effect of copy.queue) act(copy.world, effect.op, effect.arg);
+  copy.queue = [];
+  step(copy.world);
+  return {
+    world: save(copy.world),
+    changes: g.queue.map(e => effectSummary(e.op, e.arg)),
+    beat: copy.world.beat,
+  };
+}
+
 export function forecast(g) {
   const copy = forkCampaign(g), before = copy.world.beat;
   if (copy.phase !== 'CHOOSE') return null;

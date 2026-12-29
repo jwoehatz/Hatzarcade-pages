@@ -126,6 +126,42 @@ export function buildScene(sim) {
 }
 
 // ---------------------------------------------------------------------------
+// sceneChanges(before, after) — what visibly moved between two scenes.
+//
+// The preview panel needs to say *where* the change is, not just that one happened.
+// Compares the two scenes buildScene() already produces and returns the names of the
+// parts that differ, so the UI can highlight them and the player can see the card land.
+// Pure: reads two plain objects, touches nothing.
+// ---------------------------------------------------------------------------
+export function sceneChanges(before, after) {
+  if (!before || !after) return [];
+  const out = [];
+  const near = (a, b) => Math.abs((a || 0) - (b || 0)) > 0.5;
+  const S0 = before.surface, S1 = after.surface;
+  for (const key of ['pool', 'plant', 'ash', 'rock', 'organic']) {
+    if (S0 && S1 && near(S0[key] && S0[key].level, S1[key] && S1[key].level)) out.push('surface:' + key);
+  }
+  const segs0 = (before.route && before.route.segments) || [];
+  const segs1 = (after.route && after.route.segments) || [];
+  for (let i = 0; i < segs1.length; i++) {
+    const a = segs0.find((x) => x.id === segs1[i].id);
+    if (a && a.open !== segs1[i].open) out.push('segment:' + segs1[i].id);
+  }
+  const pk0 = before.pockets || [], pk1 = after.pockets || [];
+  for (let i = 0; i < pk1.length; i++) {
+    const a = pk0[i];
+    if (!a) continue;
+    for (const key of ['fluid', 'mineral', 'openSpace', 'temperature', 'alkali']) {
+      if (near(a[key] && a[key].level, pk1[i][key] && pk1[i][key].level)) out.push('pocket' + i + ':' + key);
+    }
+  }
+  if (before.intrusion && after.intrusion && near(before.intrusion.heat.level, after.intrusion.heat.level)) {
+    out.push('intrusion:heat');
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Lens (Design Plan §7/§8): optional inspection. Pure read of sim state —
 // building it must never change the simulation. target is
 // { kind: 'surface' } | { kind: 'crystal', id } | { kind: 'water' }.

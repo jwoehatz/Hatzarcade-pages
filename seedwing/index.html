@@ -16,7 +16,7 @@
   #hud{position:fixed;left:14px;top:12px;pointer-events:none;font-size:12px;letter-spacing:.05em}
   #hud .row{display:flex;align-items:center;gap:8px;margin-bottom:5px}
   #hud .lbl{color:var(--dim);width:52px;font-size:11px}
-  .bar{width:150px;height:9px;border:1px solid #2c4a2c;background:#0a1410;position:relative;overflow:hidden}
+  .bar{width:150px;height:9px;border:1px solid #2c4a2c;background:#050807;position:relative;overflow:hidden}
   .bar>i{display:block;height:100%;width:100%;transition:width .08s linear}
   #enFill{background:linear-gradient(90deg,#3f8f5a,#7fbf5a)}
   #enFill.low{background:linear-gradient(90deg,#8f3f3f,#ff6a5a)}
@@ -100,6 +100,36 @@ const ENEMY = {
 };
 const STEP = 1 / 120;
 const LIVES = 3;          // hulls per run; the run ends when they are gone
+
+// ---------- palette ----------
+// Named so the whole look is tunable from one place. The floor is near-black on
+// purpose: a bright floor compresses everything above it and kills the highlights.
+// Hierarchy by luminance: player > enemy > wall > grid > floor.
+const PAL = {
+  ink: '#050807',        // background floor
+  grid: '#0d1a12',       // arena grid — a solid line, not texture
+  border: '#3f7a52',     // world edge
+  wall: '#16301f',       // wall body
+  wallLit: '#2a5c3a',    // lit top face
+  wallHatch: '#1c3f26',  // panel seams
+  wallRim: '#5fa872',    // wall outline
+  leaf: '#c8f58a',       // player mid
+  leafMid: '#8fd45c',    // player lit face
+  leafDark: '#3f6b2e',   // player underside
+  leafRim: '#f2ffc8',    // player rim light
+  spec: '#ffffff',       // specular highlight
+  amber: '#ffc34a',
+  amberPale: '#ffe39a',
+  red: '#ff6a5a',
+  redRim: '#ff8a6a',
+  green: '#7fbf5a',
+};
+// Enemy hull variants: same warm family, three distinct silhouettes + hues.
+const HULLS = [
+  {dark: '#5a1a12', mid: '#c2452f', rim: '#ff8a6a', spec: '#ffd0b8', path: null},
+  {dark: '#4a1220', mid: '#a8324a', rim: '#ff7a8a', spec: '#ffc8d0', path: null},
+  {dark: '#3a2410', mid: '#b8762a', rim: '#ffc34a', spec: '#ffe9b8', path: null},
+];
 
 // ---------- high score (versioned, never throws) ----------
 const BEST_KEY = 'seedwing.best.v1';
@@ -537,26 +567,191 @@ const DUST = (() => {
   return a;
 })();
 
-function drawShipShape(r, col, glow) {
-  // seed-hull: pointed leaf along +x
+// Cached radial halos. A gradient is built once per (colour, radius) and reused;
+// shadowBlur is avoided entirely because it is far more expensive per draw.
+const HALO = Object.create(null);
+function halo(col, r) {
+  const k = col + '|' + r;
+  let g = HALO[k];
+  if (!g) {
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, col + 'cc');
+    g.addColorStop(0.45, col + '55');
+    g.addColorStop(1, col + '00');
+    HALO[k] = g;
+  }
+  return g;
+}
+// One additive bloom. Always restores the composite mode — a leaked 'lighter'
+// is the classic bug in this kind of pass.
+function bloom(x, y, r, col, a) {
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = a;
+  ctx.fillStyle = halo(col, r);
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+// --- hull geometry -----------------------------------------------------------
+// Player: a pointed seed-wing along +x. One silhouette, reused by every layer.
+function leafPath(r) {
   ctx.beginPath();
   ctx.moveTo(r * 1.55, 0);
   ctx.quadraticCurveTo(r * 0.2, -r * 0.95, -r * 1.05, -r * 0.28);
   ctx.quadraticCurveTo(-r * 0.55, 0, -r * 1.05, r * 0.28);
   ctx.quadraticCurveTo(r * 0.2, r * 0.95, r * 1.55, 0);
   ctx.closePath();
-  ctx.fillStyle = col;
+}
+// Enemy silhouettes: three distinct outlines so the castes read apart at r=11.
+function hullDart(r) {
+  ctx.beginPath();
+  ctx.moveTo(r * 1.5, 0);
+  ctx.lineTo(-r * 0.2, -r * 1.0);
+  ctx.lineTo(-r * 1.1, -r * 0.45);
+  ctx.lineTo(-r * 0.6, 0);
+  ctx.lineTo(-r * 1.1, r * 0.45);
+  ctx.lineTo(-r * 0.2, r * 1.0);
+  ctx.closePath();
+}
+function hullCrab(r) {
+  ctx.beginPath();
+  ctx.moveTo(r * 1.35, -r * 0.55);
+  ctx.lineTo(r * 0.35, -r * 0.15);
+  ctx.lineTo(r * 0.35, r * 0.15);
+  ctx.lineTo(r * 1.35, r * 0.55);
+  ctx.lineTo(r * 0.1, r * 0.95);
+  ctx.lineTo(-r * 1.15, r * 0.5);
+  ctx.lineTo(-r * 0.75, 0);
+  ctx.lineTo(-r * 1.15, -r * 0.5);
+  ctx.lineTo(r * 0.1, -r * 0.95);
+  ctx.closePath();
+}
+function hullPod(r) {
+  ctx.beginPath();
+  ctx.moveTo(r * 1.6, 0);
+  ctx.quadraticCurveTo(r * 0.5, -r * 0.85, -r * 0.5, -r * 0.8);
+  ctx.quadraticCurveTo(-r * 1.2, -r * 0.5, -r * 1.2, 0);
+  ctx.quadraticCurveTo(-r * 1.2, r * 0.5, -r * 0.5, r * 0.8);
+  ctx.quadraticCurveTo(r * 0.5, r * 0.85, r * 1.6, 0);
+  ctx.closePath();
+}
+const HULL_PATH = [hullDart, hullCrab, hullPod];
+
+// Player hull, five layers: dark underside, mid body, lit top face, rim light on
+// the leading edge, specular. At r=11 the layers are ~2 px apart — bold shape
+// separation, no fine detail, because fine detail turns to mush at this size.
+function drawPlayerHull(r, fireFlash) {
+  ctx.save();
+  ctx.translate(0, 1.7);
+  leafPath(r);
+  ctx.fillStyle = PAL.leafDark;
   ctx.fill();
-  if (glow) {
-    ctx.strokeStyle = glow;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
+  ctx.restore();
+
+  leafPath(r);
+  ctx.fillStyle = PAL.leafMid;
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(0, -1.5);
+  ctx.scale(1, 0.5);
+  leafPath(r);
+  ctx.fillStyle = PAL.leaf;
+  ctx.fill();
+  ctx.restore();
+
+  // rim light: leading edge only, so the nose catches the light
+  ctx.strokeStyle = PAL.leafRim;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.9, -r * 0.3);
+  ctx.quadraticCurveTo(r * 0.2, -r * 0.95, r * 1.55, 0);
+  ctx.stroke();
+
+  // specular
+  ctx.fillStyle = PAL.spec;
+  ctx.globalAlpha = 0.8;
+  ctx.beginPath();
+  ctx.ellipse(r * 0.5, -r * 0.22, r * 0.32, r * 0.12, -0.4, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // firing specular: a brief white flare at the muzzle
+  if (fireFlash > 0) {
+    bloom(r * 1.5, 0, 13, PAL.amberPale, fireFlash * 0.85);
+    ctx.fillStyle = PAL.spec;
+    ctx.globalAlpha = fireFlash;
+    ctx.beginPath();
+    ctx.arc(r * 1.5, 0, 2.6, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 }
 
+// Enemy hull, five layers, hue-varied per hull variant.
+function drawEnemyHull(r, hv, flash) {
+  const H = HULLS[hv], path = HULL_PATH[hv];
+
+  ctx.save();
+  ctx.translate(0, 1.6);
+  path(r);
+  ctx.fillStyle = H.dark;
+  ctx.fill();
+  ctx.restore();
+
+  path(r);
+  ctx.fillStyle = H.mid;
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(0, -1.4);
+  ctx.scale(1, 0.5);
+  path(r);
+  ctx.fillStyle = H.rim;
+  ctx.globalAlpha = 0.5;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // rim light: a dim edge around the whole silhouette, then a bright leading edge
+  path(r);
+  ctx.strokeStyle = H.rim;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = H.rim;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.35, -r * 0.62);
+  ctx.lineTo(r * 1.45, 0);
+  ctx.lineTo(-r * 0.35, r * 0.62);
+  ctx.stroke();
+
+  // specular
+  ctx.fillStyle = H.spec;
+  ctx.globalAlpha = 0.75;
+  ctx.beginPath();
+  ctx.ellipse(r * 0.45, -r * 0.2, r * 0.26, r * 0.1, -0.4, 0, TAU);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // hit flash: additive white bloom, not a flat white fill
+  if (flash > 0) {
+    bloom(0, 0, r * 2.2, PAL.spec, Math.min(1, flash * 7) * 0.9);
+  }
+}
+
+// Hull variant is cosmetic and assigned on first sight, so the simulation is
+// untouched: no field is added in spawnEnemy and no spawn logic changes.
+let hvSeq = 0;
+
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = '#0a1410';
+  ctx.fillStyle = PAL.ink;
   ctx.fillRect(0, 0, W, H);
   if (!S) return;
 
@@ -574,14 +769,14 @@ function render() {
     const px = c.x + (d.x - c.x) * d.z;
     const py = c.y + (d.y - c.y) * d.z;
     if (px < L - 20 || px > R + 20 || py < T - 20 || py > B + 20) continue;
-    ctx.globalAlpha = 0.10 + d.z * 0.16;
-    ctx.fillStyle = '#7fbf5a';
+    ctx.globalAlpha = 0.12 + d.z * 0.2;
+    ctx.fillStyle = PAL.green;
     ctx.fillRect(px, py, d.s, d.s);
   }
   ctx.globalAlpha = 1;
 
-  // --- grid ---
-  ctx.strokeStyle = '#16281c';
+  // --- grid: a solid line, not texture ---
+  ctx.strokeStyle = PAL.grid;
   ctx.lineWidth = 1;
   const G = 200;
   ctx.beginPath();
@@ -590,70 +785,93 @@ function render() {
   ctx.stroke();
 
   // --- world border ---
-  ctx.strokeStyle = '#2f5c3c';
+  ctx.strokeStyle = PAL.border;
   ctx.lineWidth = 3;
   ctx.strokeRect(0, 0, WORLD.w, WORLD.h);
 
-  // --- walls: bright enough to read as solid obstacles ---
+  // --- walls: layered so they read as solids, not texture ---
   for (const w of S.walls) {
     if (w.x > R || w.x + w.w < L || w.y > B || w.y + w.h < T) continue;
-    ctx.fillStyle = '#1b3a26';
+    ctx.fillStyle = PAL.wall;
     ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.strokeStyle = '#4d8a5e';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(w.x + 1.5, w.y + 1.5, w.w - 3, w.h - 3);
-    // inner hatch
-    ctx.strokeStyle = '#2a5238';
+    // lit top face
+    ctx.fillStyle = PAL.wallLit;
+    ctx.fillRect(w.x, w.y, w.w, 5);
+    // panel seams
+    ctx.strokeStyle = PAL.wallHatch;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let i = 12; i < w.w; i += 18) { ctx.moveTo(w.x + i, w.y + 4); ctx.lineTo(w.x + i, w.y + w.h - 4); }
+    for (let i = 18; i < w.w; i += 22) { ctx.moveTo(w.x + i, w.y + 6); ctx.lineTo(w.x + i, w.y + w.h - 3); }
     ctx.stroke();
+    // rim
+    ctx.strokeStyle = PAL.wallRim;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
   }
 
-  // --- fx ---
+  // --- fx: additive, so sparks and booms bloom instead of sitting flat ---
+  ctx.globalCompositeOperation = 'lighter';
   for (const f of S.fx) {
     const k = 1 - f.t / f.d;
-    ctx.globalAlpha = k;
+    ctx.globalAlpha = k * 0.9;
     ctx.fillStyle = f.col;
     ctx.beginPath();
     ctx.arc(f.x, f.y, f.r * k, 0, TAU);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 
-  // --- bullets ---
+  // --- bullets: additive halo pass, then a hot core pass ---
+  ctx.globalCompositeOperation = 'lighter';
   for (const b of S.bullets) {
-    const col = b.owner === 'p' ? '#ffe39a' : '#ff8a6a';
+    const hot = b.owner === 'p' ? PAL.amber : PAL.red;
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = halo(hot, 20);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  for (const b of S.bullets) {
+    const col = b.owner === 'p' ? PAL.amberPale : PAL.redRim;
     ctx.strokeStyle = col;
-    ctx.lineWidth = b.owner === 'p' ? 2.4 : 2;
+    ctx.lineWidth = b.owner === 'p' ? 2.6 : 2.2;
     ctx.beginPath();
     ctx.moveTo(b.x, b.y);
-    ctx.lineTo(b.x - b.vx * 0.012, b.y - b.vy * 0.012);
+    ctx.lineTo(b.x - b.vx * 0.014, b.y - b.vy * 0.014);
     ctx.stroke();
-    ctx.fillStyle = col;
+    ctx.fillStyle = PAL.spec;
     ctx.beginPath();
-    ctx.arc(b.x, b.y, b.r * 0.7, 0, TAU);
+    ctx.arc(b.x, b.y, b.r * 0.55, 0, TAU);
     ctx.fill();
   }
+  ctx.globalCompositeOperation = 'source-over';
 
   // --- enemies ---
   for (const e of S.enemies) {
     if (e.x < L - 40 || e.x > R + 40 || e.y < T - 40 || e.y > B + 40) continue;
+    if (e.hv === undefined) e.hv = (hvSeq++) % 3;
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.rotate(e.face);
     if (e.thrusting) {
-      ctx.globalAlpha = 0.5;
-      ctx.fillStyle = '#ff6a5a';
+      const fl = rnd(6, 14);
+      bloom(-ENEMY.r * 1.1 - fl * 0.5, 0, fl + 6, PAL.red, 0.55);
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = PAL.redRim;
       ctx.beginPath();
       ctx.moveTo(-ENEMY.r * 1.0, -3);
-      ctx.lineTo(-ENEMY.r * 1.0 - rnd(6, 14), 0);
+      ctx.lineTo(-ENEMY.r * 1.0 - fl, 0);
       ctx.lineTo(-ENEMY.r * 1.0, 3);
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    drawShipShape(ENEMY.r, e.flash > 0 ? '#ffffff' : '#e05a44', '#ff8a6a');
+    drawEnemyHull(ENEMY.r, e.hv, e.flash);
     ctx.restore();
   }
 
@@ -664,21 +882,25 @@ function render() {
     ctx.translate(p.x, p.y);
     ctx.rotate(p.face);
     if (p.burning) {
-      ctx.globalAlpha = 0.75;
-      ctx.fillStyle = '#ffc34a';
+      const fl = rnd(10, 22);
+      bloom(-SHIP.r * 1.1 - fl * 0.5, 0, fl + 8, PAL.amber, 0.7);
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = PAL.amber;
       ctx.beginPath();
       ctx.moveTo(-SHIP.r * 1.0, -4);
-      ctx.lineTo(-SHIP.r * 1.0 - rnd(10, 22), 0);
+      ctx.lineTo(-SHIP.r * 1.0 - fl, 0);
       ctx.lineTo(-SHIP.r * 1.0, 4);
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = 1;
     } else if (p.thrusting) {
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = '#7fbf5a';
+      const fl = rnd(5, 11);
+      bloom(-SHIP.r * 1.1 - fl * 0.5, 0, fl + 5, PAL.green, 0.45);
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = PAL.green;
       ctx.beginPath();
       ctx.moveTo(-SHIP.r * 1.0, -3);
-      ctx.lineTo(-SHIP.r * 1.0 - rnd(5, 11), 0);
+      ctx.lineTo(-SHIP.r * 1.0 - fl, 0);
       ctx.lineTo(-SHIP.r * 1.0, 3);
       ctx.closePath();
       ctx.fill();
@@ -686,7 +908,10 @@ function render() {
     }
     const blink = p.inv > 0 && Math.floor(S.t * 12) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
-    drawShipShape(SHIP.r, '#c8f58a', '#f2ffc8');
+    // fireT counts down from BULLET.cd on each shot: a render-only read of
+    // existing state, used for the muzzle specular.
+    const fireFlash = p.fireT > BULLET.cd - 0.07 ? 1 : 0;
+    drawPlayerHull(SHIP.r, fireFlash);
     ctx.globalAlpha = 1;
     ctx.restore();
   }
@@ -704,8 +929,8 @@ function render() {
     ctx.save();
     ctx.translate(mx, my);
     ctx.rotate(a);
-    ctx.fillStyle = '#ff6a5a';
-    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = PAL.red;
+    ctx.globalAlpha = 0.85;
     ctx.beginPath();
     ctx.moveTo(9, 0); ctx.lineTo(-6, -6); ctx.lineTo(-6, 6);
     ctx.closePath();
@@ -726,7 +951,7 @@ function drawPaused() {
   const cx = W / 2, cy = H / 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffc34a';
+  ctx.fillStyle = PAL.amber;
   ctx.font = '800 34px ui-monospace,SFMono-Regular,Menlo,monospace';
   ctx.fillText('PAUSED', cx, cy - 10);
   ctx.fillStyle = '#8aa886';
@@ -739,24 +964,24 @@ function drawPaused() {
 function drawRadar() {
   const R = radar.width;
   rctx.clearRect(0, 0, R, R);
-  rctx.fillStyle = '#060d09';
+  rctx.fillStyle = PAL.ink;
   rctx.fillRect(0, 0, R, R);
   const sx = R / WORLD.w, sy = R / WORLD.h;
   // walls
-  rctx.fillStyle = '#1d3a2a';
+  rctx.fillStyle = PAL.wallRim;
   for (const w of S.walls) rctx.fillRect(w.x * sx, w.y * sy, w.w * sx, w.h * sy);
   // enemies
-  rctx.fillStyle = '#ff6a5a';
+  rctx.fillStyle = PAL.red;
   for (const e of S.enemies) rctx.fillRect(e.x * sx - 1.5, e.y * sy - 1.5, 3, 3);
   // player
   const p = S.p;
   if (p.alive) {
-    rctx.fillStyle = '#a8e07a';
+    rctx.fillStyle = PAL.leaf;
     rctx.beginPath();
     rctx.arc(p.x * sx, p.y * sy, 2.6, 0, TAU);
     rctx.fill();
     // facing tick
-    rctx.strokeStyle = '#a8e07a';
+    rctx.strokeStyle = PAL.leaf;
     rctx.lineWidth = 1;
     rctx.beginPath();
     rctx.moveTo(p.x * sx, p.y * sy);

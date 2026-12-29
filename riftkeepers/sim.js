@@ -141,7 +141,12 @@ function habitatFor(corridors, state, winter, slip) {
 
 const NEXT = { depth: 0, state: '' };
 export function forecast(sim, out = {}) {
-  out.depth = clamp(sim.depth + 8 * sim.slip - 4 - orbitTerm(sim.cycle, sim.phase), 0, DEPTH_MAX);
+  // Slice 7b: the failed arm drains toward playa. Zero on the main arm, so the
+  // main arm's depth trajectory is unchanged.
+  const drain = sim.arm === 'failed' && sim.depth > FAILED.floor
+    ? FAILED.drainBase + FAILED.drainPerSlip * sim.slip
+    : 0;
+  out.depth = clamp(sim.depth + 8 * sim.slip - 4 - orbitTerm(sim.cycle, sim.phase) - drain, 0, DEPTH_MAX);
   const e = sim.event;
   const eruptsNext = e && (e.phase === 'slow' || e.phase === 'eruption') && e.choice !== 'deflect';
   out.state = sim.flood || eruptsNext ? 'lava' : stateFor(out.depth);
@@ -155,7 +160,13 @@ export const SOURCED = { co2Hot: 45, winterLen: 2, hgEruption: 100, hgPulsePer: 
   hgDecaySlow: 5, hgDecayFast: 20, habFloor: 25, habLagCap: 60, habLagHg: 10 };
 // Slice 7a — the arm choice. `worked` is the slipSum at which holding the arm
 // gets cheaper; `slipCap` is the failed arm's ceiling for the rest of the act.
-export const FAILED = { slipCap: 1, worked: 24, holdLow: 3, holdHigh: 5 };
+// Slice 7b — the failed arm's hydrology. `drainBase + drainPerSlip·slip` must
+// out-pace the accommodation term `8·slip − 4` at every slip, so no slip is a
+// fixed point: net is `2·slip − 8` = −8, −6, −4, −2. `floor` is the playa lower
+// bound, below which the basin is already dry and the drain stops. `settleCap`
+// is the failed arm's settlement ceiling (SETTLEMENTS_MAX − 2).
+export const FAILED = { slipCap: 1, worked: 24, holdLow: 3, holdHigh: 5,
+  drainBase: 4, drainPerSlip: 6, floor: 15, settleCap: 8 };
 const PULSE_COST = { vent: 0, cap: 2, weather: 3 };
 const PULSE_PHASES = ['pending', 'warning', 'done'];
 const PULSE_CHOICES = ['vent', 'cap', 'weather'];
@@ -241,6 +252,10 @@ export function step(sim) {
 
   if (sim.slip >= 2) {
     sim.settlements = Math.max(0, sim.settlements - 2);
+  } else if (sim.arm === 'failed') {
+    // Slice 7b: the failed arm replaces the fluctuating +1 with a playa +1,
+    // capped below the main arm's ceiling. A quiet basin keeps its people.
+    if (state === 'playa') sim.settlements = Math.min(FAILED.settleCap, sim.settlements + 1);
   } else if (state === 'fluctuating') {
     sim.settlements = Math.min(SETTLEMENTS_MAX, sim.settlements + 1);
   }

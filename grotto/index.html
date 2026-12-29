@@ -9,6 +9,8 @@
   body { margin: 0; background: #14161a; color: #e8e8e8; font: 0.875rem/1.4 system-ui, sans-serif; }
   header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 0.875rem; border-bottom: 1px solid #2a2e36; }
   header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+  .edition { color: #9ec5ff; font-size: 0.75rem; text-decoration: none; }
+  .edition:hover, .edition:focus-visible { text-decoration: underline; }
   .time { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
   button { background: #22262e; color: #e8e8e8; border: 1px solid #3a404c; padding: 0.25rem 0.625rem; border-radius: 4px; cursor: pointer; font: inherit; }
   button:focus-visible { outline: 2px solid #9ec5ff; outline-offset: 2px; }
@@ -55,6 +57,7 @@
 <body>
 <header>
   <h1>The Grotto Below</h1>
+  <a class="edition" href="full/" title="Play Seasons Below, the full campaign mode">Full edition →</a>
   <div class="acts" role="group" aria-label="Interventions">
     <button type="button" data-act="addVegetation">Plant</button>
     <button type="button" data-act="storm">Storm</button>
@@ -113,7 +116,7 @@
   </details>
 </footer>
 <script type="module">
-import { createWorld, step, act, pickCard } from './sim.js';
+import { createWorld, step, act, pickCard, snapshot } from './sim.js';
 import { buildScene, buildLens, regionAt, draw, filterHistory, CUT_W, CUT_H } from './render.js';
 import { orderedOptions, PATTERNS, matchPatterns, patternTarget } from './cards.js';
 
@@ -322,6 +325,71 @@ function renderCard() {
   }
   cosOpts.replaceChildren(...nodes);
 }
+// ---------------------------------------------------------------------------
+// Read-only test handle (window.__GROTTO__).
+// The playtest annotator (runs/20261228-playtest-annotator) reads gameplay
+// state next to a screenshot. This exposes what already exists: it adds no
+// pause flag, no frame-loop branch and no sim state, and nothing in the game
+// reads it. `sim` is live and read-only by convention; use snapshot() for a
+// copy that cannot alias it.
+// --- __GROTTO__ handle ---
+function canonJson(v) {
+  if (v === undefined) return 'null';
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) {
+    let a = '[';
+    for (let i = 0; i < v.length; i++) a += (i ? ',' : '') + canonJson(v[i]);
+    return a + ']';
+  }
+  const keys = Object.keys(v).sort();
+  let o = '{';
+  for (let i = 0; i < keys.length; i++) o += (i ? ',' : '') + JSON.stringify(keys[i]) + ':' + canonJson(v[keys[i]]);
+  return o + '}';
+}
+function fnv1aHex(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+// Hashed: beat, deep water/mineral, surface, route segments + parcels, the
+// pockets (which carry every crystal and its history), the crystal count, the
+// ledger, the stats and the six RNG stream states. Excluded: sim.history and
+// sim.cardLog — append-only prose logs whose growth is already implied by beat
+// and the ledger, and which would only lengthen the string.
+function grottoStateHash() {
+  const s = sim;
+  return fnv1aHex(canonJson({
+    beat: s.beat,
+    deep: { water: s.deep.water, mineral: s.deep.mineral },
+    surface: s.surface,
+    segments: s.route.segments,
+    parcels: s.route.parcels,
+    pockets: s.pockets,
+    crystals: s.crystals.length,
+    ledger: s.ledger,
+    stats: s.stats,
+    rng: {
+      surface: s._rng.surface.state(), route: s._rng.route.state(),
+      pocket: s._rng.pocket.state(), crystals: s._rng.crystals.state(),
+      assemblage: s._rng.assemblage.state(), cards: s._rng.cards.state(),
+    },
+  }));
+}
+window.__GROTTO__ = {
+  get sim() { return sim; },
+  snapshot: () => snapshot(sim),
+  scene: () => buildScene(sim),
+  stateHash: () => grottoStateHash(),
+  pause: () => setPlaying(false),
+  play: () => setPlaying(true),
+  isPlaying: () => playing,
+  step: (n = 1) => { for (let i = 0; i < n; i++) step(sim); },
+  act: (name) => act(sim, name),
+  beat: () => sim.beat,
+  seed: () => sim.seed,
+};
+// --- end __GROTTO__ handle ---
+
 requestAnimationFrame(frame);
 </script>
 </body>

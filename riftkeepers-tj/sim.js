@@ -11,7 +11,7 @@
 
 import { initStreams } from './rng.js';
 import { TAXA, TERRANES, TRACES, BY_ID, CLADES, POP_MAX, PAR, livePip } from './cards.js';
-import { initDeck, draw, enforceHandCap, findInHand, moveFromHand, pileInvariant, HAND_CAP, START_HAND } from './deck.js';
+import { initDeck, draw, enforceHandCap, moveFromHand, HAND_CAP, START_HAND } from './deck.js';
 import { SEASON_TURNS, BOUNDARY_TURN, stageOf, pipIndex, buildEncounterOrder, computeIntent, resolveStress, forecast, applyGauge } from './encounter.js';
 
 export const SAVE_VERSION = 1;
@@ -20,6 +20,10 @@ export const TAP_START = 3;
 export const TAP_GAIN = 1;
 export const TAP_CAP = 6;
 export const HOLD_COST = 2;
+// A doomed clade still alive at the boundary is a relict: it scores once, then dies as
+// canon requires (design.md §7). This is the hard-mode line — the clade must be kept
+// alive through eight turns of stress, and it is the deck's favourite target.
+export const RELICT_VALUE = 1;
 
 export { PAR, POP_MAX, SEASON_TURNS, BOUNDARY_TURN, forecast, stageOf, pipIndex, HAND_CAP };
 
@@ -38,6 +42,7 @@ export function createCampaign(seed = 'riftkeepers-tj') {
     enchantments: [], intent: null, response: null,
     encounterOrder: [], encounterIndex: 0, revealed: null,
     stunCount: 0, boundaryDone: false, ended: false, ending: null,
+    relicts: [],
     rng: initStreams(String(seed)),
     log: [],
   };
@@ -63,7 +68,11 @@ export function ledger(g) {
   }
   let diversity = 0;
   for (const k in clades) diversity++;
-  return { pop, diversity, score: pop + 2 * diversity };
+  // Relicts: doomed clades that were still alive at the boundary. A separate axis, not a
+  // dilution of the survivor arithmetic above — it cannot be farmed, because the boundary
+  // kills the clade immediately after it is counted (design.md §7, hard-mode line).
+  const relicts = g.relicts ? g.relicts.length : 0;
+  return { pop, diversity, relicts, score: pop + 2 * diversity + RELICT_VALUE * relicts };
 }
 
 export function endingFor(score) {
@@ -84,6 +93,38 @@ export function potentialSupply(g) {
     total += p;
   }
   return total;
+}
+
+// Hand instances are keyed by instance id, the board by cardId. The collection holds one
+// instance per cardId, so cardId -> instance is unambiguous.
+function handInstance(g, cardId) {
+  for (let i = 0; i < g.hand.length; i++) if (g.hand[i].cardId === cardId) return g.hand[i].id;
+  return -1;
+}
+
+// The single legality predicate. playReason() returns '' when the card can be played from
+// hand right now, or a short human reason why not. The sim's play functions and the UI both
+// call it, so the button state and the rules can never drift apart.
+export function playReason(g, cardId) {
+  const card = BY_ID[cardId];
+  if (!card) return 'Unknown card';
+  if (g.ended) return 'Season over';
+  if (g.phase !== 'GEOMANCER') return 'Only in the Geomancer phase';
+  if (handInstance(g, cardId) < 0) return 'Not in hand';
+  if ((card.cost || 0) > g.potential) return 'Needs ' + card.cost + ' potential (have ' + g.potential + ')';
+  if (card.type === 'taxon') {
+    if (findTaxon(g, cardId)) return 'Already on the table';
+    if (cardId === 'eudimorphodon' && g.turn >= BOUNDARY_TURN) return 'Unplayable past the boundary';
+    if (cardId === 'dracoraptor' && g.turn < BOUNDARY_TURN) return 'Unplayable before the boundary';
+    if (g.turn >= BOUNDARY_TURN && card.power[2] === null) return 'Extinct from the boundary';
+    return '';
+  }
+  if (card.type === 'subevent')
+    return card.recovery && hasEnchantment(g, 'mercury') ? 'Blocked: Mercury Veil' : '';
+  if (card.type === 'trace')
+    return g.taxa.some(t => t.pop > 0 && card.matches.indexOf(BY_ID[t.cardId].clade) >= 0)
+      ? '' : 'No living ' + card.matches.join('/') + ' taxon to feed';
+  return 'Cannot be played from hand';
 }
 
 function findTaxon(g, id) {
@@ -129,32 +170,20 @@ function playTerrane(g, id) {
 }
 
 function deploy(g, id) {
-  if (g.phase !== 'GEOMANCER') return false;
   const card = BY_ID[id];
-  if (!card || card.type !== 'taxon') return false;
-  if (findTaxon(g, id)) return false;
-  if (card.cost > g.potential) return false;
-  // Ruling E: Eudimorphodon unplayable from the boundary turn onward.
-  if (id === 'eudimorphodon' && g.turn >= BOUNDARY_TURN) return false;
-  // Dracoraptor is Hettangian: unplayable before the boundary turn.
-  if (id === 'dracoraptor' && g.turn < BOUNDARY_TURN) return false;
-  // A taxon whose Jurassic pip is dead is extinct from the boundary turn onward: it
-  // cannot be deployed again (design.md §7, spent-not-dead). This is the boundary lock.
-  if (g.turn >= BOUNDARY_TURN && card.power[2] === null) return false;
+  if (!card || card.type !== 'taxon' || playReason(g, id) !== '') return false;
   g.potential -= card.cost;
   g.taxa.push({ id, cardId: id, pop: 1, established: true, fossil: false });
+  moveFromHand(g, handInstance(g, id), 'inPlay');
   g.log.push({ name: 'deploy', arg: id });
   return true;
 }
 
 function cast(g, id) {
-  if (g.phase !== 'GEOMANCER') return false;
   const card = BY_ID[id];
-  if (!card || card.type !== 'subevent') return false;
-  if (card.cost > g.potential) return false;
-  // Recovery gate: Mercury Veil blocks recovery while active (S17).
-  if (card.recovery && hasEnchantment(g, 'mercury')) return false;
+  if (!card || card.type !== 'subevent' || playReason(g, id) !== '') return false;
   g.potential -= card.cost;
+  moveFromHand(g, handInstance(g, id), card.kind === 'persistent' ? 'inPlay' : 'discard');
   g.log.push({ name: 'cast', arg: id });
   applySubevent(g, card);
   return true;
@@ -182,10 +211,8 @@ function applySubevent(g, card) {
 }
 
 function attachTrace(g, id) {
-  if (g.phase !== 'GEOMANCER') return false;
   const card = BY_ID[id];
-  if (!card || card.type !== 'trace') return false;
-  if (card.cost > g.potential) return false;
+  if (!card || card.type !== 'trace' || playReason(g, id) !== '') return false;
   // Feed +1 POP to the first clade-matched taxon on the table.
   let fed = null;
   for (let i = 0; i < g.taxa.length; i++) {
@@ -197,6 +224,7 @@ function attachTrace(g, id) {
   g.potential -= card.cost;
   fed.pop = clamp(fed.pop + 1, 0, POP_MAX);
   g.traces.push({ id: g.traces.length + 1, cardId: id, fed: fed.id });
+  moveFromHand(g, handInstance(g, id), 'inPlay');
   g.log.push({ name: 'attachTrace', arg: id });
   return true;
 }
@@ -219,9 +247,11 @@ function windowSpell(g, id) {
   if (g.response) return false;
   const card = BY_ID[id];
   if (!card || card.type !== 'subevent') return false;
+  if (handInstance(g, id) < 0) return false; // must be in hand to play as a window
   if (card.cost > g.potential) return false;
   if (card.recovery && hasEnchantment(g, 'mercury')) return false;
   g.potential -= card.cost;
+  moveFromHand(g, handInstance(g, id), card.kind === 'persistent' ? 'inPlay' : 'discard');
   g.response = { kind: 'window', cardId: id };
   g.log.push({ name: 'window', arg: id });
   return true;
@@ -244,6 +274,10 @@ export function step(g) {
   // phase sequence, and the response window means the player acts between two steps.
   g.log.push({ name: 'step', arg: null });
   if (g.phase === 'RIFT') {
+    // Draw step: one card at the start of the turn, before the encounter flips. Drawing
+    // at Upkeep instead is undone by enforceHandCap, which discards the newest card, so
+    // the hand would freeze at the cap and never cycle.
+    draw(g, 1);
     const cardId = g.encounterOrder[g.encounterIndex];
     g.encounterIndex++;
     g.revealed = cardId;
@@ -292,13 +326,19 @@ function upkeep(g) {
     if (t.pop > 0 && card.growth > 0) t.pop = clamp(t.pop + card.growth, 0, POP_MAX);
   }
 
-  // 4. Boundary turn: every taxon with a dead Jurassic pip drops to POP 0, greys as a fossil.
+  // 4. Boundary turn: doomed clades still alive are counted as relicts FIRST, then every
+  // taxon with a dead Jurassic pip drops to POP 0 and greys as a fossil (design.md §7:
+  // spent-not-dead). The relict is scored at the boundary, not kept past it — the clade
+  // still dies on the clock, so this is a survival bonus, not a resurrection.
   if (g.turn === BOUNDARY_TURN && !g.boundaryDone) {
     g.boundaryDone = true;
     for (let i = 0; i < g.taxa.length; i++) {
       const t = g.taxa[i];
       const card = BY_ID[t.cardId];
-      if (card.power[2] === null) { t.pop = 0; t.fossil = true; }
+      if (card.power[2] === null) {
+        if (t.pop > 0) g.relicts.push({ id: t.id, cardId: t.cardId, pop: t.pop });
+        t.pop = 0; t.fossil = true;
+      }
     }
   }
 

@@ -70,7 +70,7 @@
   <button class="primary" id="b-again">Play again</button></div></div>
 
 <script type="module">
-import { createCampaign, act, step, runTurn, ledger, snapshot, potentialSupply, forecast, pipIndex, SEASON_TURNS, BOUNDARY_TURN, PAR } from './sim.js';
+import { createCampaign, act, step, runTurn, ledger, snapshot, potentialSupply, forecast, pipIndex, playReason, SEASON_TURNS, BOUNDARY_TURN, PAR, HOLD_COST } from './sim.js';
 import { BY_ID, TERRANES, TAXA, TRACES, PLAYER_SUBEVENTS, CLADES, POP_MAX, livePip } from './cards.js';
 import { saveCampaign, loadCampaign } from './save.js';
 import { buildScene, makeScene, draw, VIEW_W, VIEW_H } from './render.js';
@@ -132,10 +132,11 @@ function render() {
   // Actions
   const acts = el('actions');
   acts.textContent = '';
-  const add = (label, fn, dis, cls) => {
+  const add = (label, fn, dis, cls, title) => {
     const b = document.createElement('button');
     b.textContent = label; b.disabled = !!dis;
     if (cls) b.className = cls;
+    if (title) b.title = title;
     b.onclick = fn; acts.appendChild(b);
   };
   if (g.ended) {
@@ -147,25 +148,49 @@ function render() {
     if (next && !g.terranePlayed) add('Play ' + next.name, () => doAct('playTerrane', next.id), false, 'primary');
     add('End Geomancer', doStep, false, 'primary');
   } else if (g.phase === 'STRESS') {
-    add('Let it fail (free)', () => { doAct('letFail'); doStep(); }, !!g.response);
-    add('Resolve stress', doStep, !g.response, 'primary');
+    // The response window (Ruling A): answer once — Hold with TAP, one window spell, or
+    // let it fail free. Every control is disabled with a visible reason when illegal.
+    const answered = !!g.response;
+    const mercury = g.enchantments.some(e => e.op === 'mercury');
+    const holdWhy = answered ? 'Already answered this encounter'
+      : g.tap < HOLD_COST ? 'Needs ' + HOLD_COST + ' TAP (have ' + g.tap + ')'
+      : '';
+    for (const t of g.taxa) {
+      const card = BY_ID[t.cardId];
+      const why = holdWhy || (t.pop <= 0 ? 'Fossil — no population to hold'
+        : t.established ? 'Establishing — cannot be held the turn it arrives' : '');
+      add('Hold ' + card.name + ' (' + HOLD_COST + ' TAP)', () => doAct('hold', t.id), !!why, '', why ||
+        'Spend ' + HOLD_COST + ' TAP: reduce this encounter by ' + livePip(card, pipIndex(g.turn)) + ' (live power)');
+    }
+    for (const item of g.hand) {
+      const card = BY_ID[item.cardId];
+      if (card.type !== 'subevent') continue;
+      const why = answered ? 'Already answered this encounter'
+        : card.cost > g.potential ? 'Needs ' + card.cost + ' potential (have ' + g.potential + ')'
+        : card.recovery && mercury ? 'Blocked: Mercury Veil is active'
+        : '';
+      add('Window: ' + card.name + ' (' + card.cost + ')', () => doAct('window', card.id), !!why, '', why ||
+        'Cast as the window answer: reduces this encounter by ' + card.cost);
+    }
+    add('Let it fail (free)', () => { doAct('letFail'); doStep(); }, answered);
+    add('Resolve stress', doStep, !answered, 'primary');
   } else if (g.phase === 'UPKEEP') {
     add('Upkeep', doStep, false, 'primary');
   }
 
-  // Hand
+  // Hand. Every card carries the reason it cannot be played, so a click never silently
+  // does nothing: an unplayable card is greyed AND titled with why.
   const hand = el('hand');
   hand.textContent = '';
   for (const item of g.hand) {
     const card = BY_ID[item.cardId];
+    const why = playReason(g, card.id);
     const d = document.createElement('div');
-    d.className = 'card';
-    const affordable = (card.cost || 0) <= g.potential;
-    const playable = g.phase === 'GEOMANCER' && affordable;
-    if (!playable) d.className += ' dis';
+    d.className = 'card' + (why ? ' dis' : '');
+    if (why) d.title = why;
     d.innerHTML = '<div class="nm">' + card.name + '</div><div class="ty">' + card.type +
       '</div><div class="cost">' + (card.cost || 0) + '</div>';
-    if (playable) d.onclick = () => {
+    if (!why) d.onclick = () => {
       if (card.type === 'taxon') doAct('deploy', card.id);
       else if (card.type === 'subevent') doAct('cast', card.id);
       else if (card.type === 'trace') doAct('attachTrace', card.id);

@@ -23,8 +23,6 @@ export function buildCollection() {
   return out;
 }
 
-export function instance(g, cardId) { return { id: g.nextInstanceId++, cardId }; }
-
 // Fisher-Yates over a copy, consuming the playerShuffle stream.
 export function shuffle(g, cards) {
   const result = cards.slice();

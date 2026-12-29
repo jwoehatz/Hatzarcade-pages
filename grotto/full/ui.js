@@ -1,9 +1,10 @@
-import { createCampaign, draft, play, compost, mulligan, endRound, forecast, betweenSeasons, swap } from '../ccg/season.js';
+import { createCampaign, draft, play, compost, mulligan, endRound, forecast, preview, betweenSeasons, swap } from '../ccg/season.js';
 import { saveCampaign, loadCampaign } from '../ccg/save.js';
-import { BY_ID } from '../ccg/cards.js';
+import { BY_ID, effectSummary, SEGMENT_LABEL } from '../ccg/cards.js';
 import { commissionStatus, COMMISSION_BY_ID } from '../ccg/campaign.js';
 import { PATTERNS } from '../cards.js';
-import { buildScene, drawCutaway } from '../render.js';
+import { buildScene, drawCutaway, sceneChanges } from '../render.js';
+import { loadWorld } from '../sim.js';
 const $ = id => document.getElementById(id), key = 'grotto-full-campaign-v1';
 let g;
 try { const stored = localStorage.getItem(key); g = stored ? loadCampaign(stored) : createCampaign('seasons-below'); }
@@ -16,11 +17,25 @@ function button(parent, text, fn, disabled = false) {
 function cardNode(cardId) {
   const c = BY_ID[cardId], node = document.createElement('article'); node.className = 'card';
   const title = document.createElement('h3'); title.textContent = c.title;
-  const p = document.createElement('p'); p.textContent = `${c.cost} energy · ${c.zone}${c.anchor ? ' anchor · once each round' : ''}. ${c.op}${c.arg != null ? `: ${c.arg}` : ''}`;
+  const p = document.createElement('p'); p.textContent = `${c.cost} energy · ${c.zone}${c.anchor ? ' · anchor, repeats every round' : ''}. ${c.effect}`;
   node.append(title, p); $('hand').append(node); return node;
 }
+// Turn a sceneChanges() key into words a player reads.
+function prettyChange(key) {
+  const [where, what] = key.split(':');
+  const names = { pool: 'the surface pool', plant: 'plant cover', ash: 'ash', rock: 'exposed rock', organic: 'soil life' };
+  if (where === 'surface') return names[what] || what;
+  if (where === 'segment') return SEGMENT_LABEL[what] || `the ${what} crack`;
+  if (where === 'intrusion') return 'the deep heat';
+  if (where.startsWith('pocket')) return `chamber ${where.slice(6)} ${what}`;
+  return key;
+}
+
 function render() {
-  $('status').textContent = `Season ${g.season} · ${g.phase === 'DRAFT' ? `Draft ${g.collection.length - 2} of 9` : `Round ${g.round} of 8 · ${g.energy} energy`} · World beat ${g.world.beat}`;
+  // Drafted = collection minus the three starters. The old line used collection.length - 2,
+  // which read "Draft 1 of 9" before a single card had been picked.
+  const drafted = g.collection.length - 3;
+  $('status').textContent = `Season ${g.season} · ${g.phase === 'DRAFT' ? `Draft ${drafted} of 9` : `Round ${g.round} of 8 · ${g.energy} energy`} · World beat ${g.world.beat}`;
   $('controls').replaceChildren(); $('hand').replaceChildren(); $('forecast').textContent = '';
   if (g.phase === 'DRAFT') g.offer.forEach((id, i) => button(cardNode(id), 'Add to deck', () => draft(g, i)));
   if (g.phase === 'CHOOSE') {
@@ -64,14 +79,39 @@ function render() {
   if (!g.queue.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Nothing queued. End round lets the cave run on its own.'; $('queue').append(li); }
   for (const e of g.queue) {
     const li = document.createElement('li'), c = BY_ID[e.cardId];
-    li.textContent = `${c ? c.title : e.op}${e.arg != null ? ` → ${e.arg}` : ''} · happens at End round`;
+    li.textContent = `${c ? c.title : e.op} — ${effectSummary(e.op, e.arg)} · happens at End round`;
     $('queue').append(li);
   }
   $('anchors').textContent = Object.entries(g.anchors).map(([zone, c]) => `${zone}: ${c ? BY_ID[c.cardId].title : 'empty'}`).join(' · ');
   $('piles').textContent = `Deck ${g.collection.length} · Draw ${g.drawPile.length} · Discard ${g.discard.length} · Composted ${g.compost.length}`;
   $('history').replaceChildren();
   for (const e of g.world.history.slice(-25).reverse()) { const p = document.createElement('p'); p.textContent = `${e.beat} · ${e.note}`; $('history').append(p); }
-  drawCutaway($('cutaway').getContext('2d'), buildScene(g.world), 560, 605, 0);
+
+  // Preview: the cutaway shows the cave one beat AFTER the queued effects land, so
+  // playing a card moves the picture immediately instead of sixty beats later. With an
+  // empty queue this is just the current world, so the panel stays quiet.
+  const now = buildScene(g.world);
+  const pv = preview(g);
+  const panel = $('preview');
+  panel.replaceChildren();
+  if (pv && pv.changes.length) {
+    const after = buildScene(loadWorld(pv.world));
+    const moved = sceneChanges(now, after);
+    const h = document.createElement('h2'); h.textContent = 'If you end the round now';
+    const ul = document.createElement('ul');
+    for (const line of pv.changes) { const li = document.createElement('li'); li.textContent = line; ul.append(li); }
+    const where = document.createElement('p'); where.className = 'muted';
+    where.textContent = moved.length
+      ? `The picture above shows this: ${moved.map(prettyChange).join(', ')}.`
+      : 'The picture above shows the cave after these land.';
+    panel.append(h, ul, where);
+    drawCutaway($('cutaway').getContext('2d'), after, 560, 605, 0);
+  } else {
+    const p = document.createElement('p'); p.className = 'muted';
+    p.textContent = 'Nothing queued yet. Play a card and the cave above will show what it does.';
+    panel.append(p);
+    drawCutaway($('cutaway').getContext('2d'), now, 560, 605, 0);
+  }
 }
 $('new').onclick = () => { if (confirm('Replace this campaign with a new notebook?')) { g = createCampaign(`seasons-${Date.now()}`); localStorage.setItem(key, saveCampaign(g)); render(); } };
 render();
